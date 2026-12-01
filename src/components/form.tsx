@@ -1,0 +1,186 @@
+'use client'
+
+import React, { createContext, useActionState, useContext, useEffect, useState, useTransition } from 'react'
+import type { ActionState } from '../lib/action-state.ts'
+import { deleteOperationAction } from '../actions/operations.ts'
+import { navigate } from './navigate.ts'
+
+type FormAction = (prev: ActionState, fd: FormData) => Promise<ActionState>
+
+const FormCtx = createContext<{ state: ActionState; pending: boolean }>({ state: null, pending: false })
+
+/**
+ * Форма, що викликає Server Function через useActionState.
+ * Працює і без JavaScript (прогресивне покращення).
+ */
+export function ActionForm({
+  action,
+  children,
+  submitLabel,
+  className = '',
+  hidden,
+}: {
+  action: FormAction
+  children?: React.ReactNode
+  submitLabel: string
+  className?: string
+  hidden?: Record<string, string>
+}) {
+  const [state, formAction, pending] = useActionState(action, null)
+
+  useEffect(() => {
+    if (state?.ok && state.redirect) navigate(state.redirect)
+  }, [state])
+
+  return (
+    <FormCtx.Provider value={{ state, pending }}>
+      <form action={formAction} className={`space-y-4 ${className}`} noValidate>
+        {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        {state?.error && <Alert tone="error">{state.error}</Alert>}
+        {state?.ok && state.message && <Alert tone="success">{state.message}</Alert>}
+        {children}
+        <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
+          {pending ? 'Зачекайте…' : submitLabel}
+        </button>
+      </form>
+    </FormCtx.Provider>
+  )
+}
+
+export function useFormState() {
+  return useContext(FormCtx)
+}
+
+export function Alert({ tone, children }: { tone: 'error' | 'success' | 'info'; children: React.ReactNode }) {
+  const styles = {
+    error: 'border-red-200 bg-red-50 text-red-800',
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    info: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+  }[tone]
+  return (
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${styles}`}>
+      {children}
+    </div>
+  )
+}
+
+type FieldProps = {
+  name: string
+  label: string
+  type?: string
+  defaultValue?: string | number
+  placeholder?: string
+  hint?: string
+  required?: boolean
+  autoComplete?: string
+  step?: string
+  options?: { value: string; label: string }[]
+  textarea?: boolean
+}
+
+export function Field({ name, label, type = 'text', defaultValue, hint, options, textarea, ...rest }: FieldProps) {
+  const { state } = useFormState()
+  const error = state?.fieldErrors?.[name]?.[0]
+  const value = state?.values?.[name] ?? (defaultValue !== undefined ? String(defaultValue) : undefined)
+  const id = `f-${name}`
+  const common = {
+    id,
+    name,
+    defaultValue: value,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? `${id}-err` : undefined,
+    className: `input ${error ? 'border-red-400 focus:ring-red-200' : ''}`,
+    ...rest,
+  }
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      {options ? (
+        <select {...common} key={value}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : textarea ? (
+        <textarea {...common} rows={3} />
+      ) : (
+        <input {...common} type={type} />
+      )}
+      {error ? (
+        <p id={`${id}-err`} className="text-xs text-red-600">
+          {error}
+        </p>
+      ) : (
+        hint && <p className="text-xs text-slate-500">{hint}</p>
+      )}
+    </div>
+  )
+}
+
+type GuardResult = { ok: true; data: unknown } | { ok: false; error: string }
+
+/**
+ * Кнопка видалення операції. Server Function викликається з id напряму —
+ * без прив'язаної (зашифрованої) дії на кожен рядок таблиці.
+ */
+export function DeleteOperationButton({ projectId, operationId }: { projectId: string; operationId: string }) {
+  return (
+    <ActionButton action={() => deleteOperationAction(projectId, operationId)} confirm="Видалити?" className="text-xs text-slate-500 hover:text-red-700">
+      Видалити
+    </ActionButton>
+  )
+}
+
+/**
+ * Кнопка для дії без форми (видалення, блокування…). Небезпечні дії
+ * потребують повторного натискання для підтвердження.
+ */
+export function ActionButton({
+  action,
+  children,
+  confirm,
+  className = 'btn-secondary',
+}: {
+  action: () => Promise<GuardResult>
+  children: React.ReactNode
+  confirm?: string
+  className?: string
+}) {
+  const [pending, start] = useTransition()
+  const [armed, setArmed] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 4000)
+    return () => clearTimeout(t)
+  }, [armed])
+
+  return (
+    <span className="inline-flex flex-col items-start">
+      <button
+        type="button"
+        disabled={pending}
+        className={armed ? 'btn-danger' : className}
+        onClick={() => {
+          if (confirm && !armed) return setArmed(true)
+          setArmed(false)
+          start(async () => {
+            const res = await action()
+            if (!res.ok) return setError(res.error)
+            setError(null)
+            const to = (res.data as { redirect?: string } | null)?.redirect
+            if (to) navigate(to)
+          })
+        }}
+      >
+        {pending ? '…' : armed ? confirm : children}
+      </button>
+      {error && <span className="mt-1 text-xs text-red-600">{error}</span>}
+    </span>
+  )
+}

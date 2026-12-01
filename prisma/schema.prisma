@@ -1,0 +1,177 @@
+// Модель даних вебзастосунку фінансового аналізу бізнес-проєктів
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ANALYST
+  ADMIN
+}
+
+enum TokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+enum OperationType {
+  INCOME
+  EXPENSE
+  INVESTMENT
+}
+
+enum Periodicity {
+  MONTH
+  QUARTER
+  YEAR
+}
+
+enum Currency {
+  UAH
+  USD
+  EUR
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  passwordHash  String?
+  role          Role      @default(USER)
+  emailVerified DateTime?
+  isBlocked     Boolean   @default(false)
+  googleId      String?   @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions       Session[]
+  tokens         AuthToken[]
+  projects       Project[]       @relation("ProjectOwner")
+  sharedProjects ProjectAccess[]
+  operations     Operation[]     @relation("OperationAuthor")
+  auditLogs      AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  userAgent String?
+  ip        String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  type      TokenType
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model Category {
+  id         String        @id @default(cuid())
+  name       String
+  type       OperationType
+  isActive   Boolean       @default(true)
+  createdAt  DateTime      @default(now())
+  operations Operation[]
+
+  @@unique([name, type])
+}
+
+model Project {
+  id           String        @id @default(cuid())
+  ownerId      String
+  name         String
+  description  String        @default("")
+  currency     Currency      @default(UAH)
+  // річна ставка дисконтування, %
+  discountRate Decimal       @db.Decimal(7, 3)
+  periodicity  Periodicity   @default(MONTH)
+  startDate    DateTime      @db.Date
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  owner        User          @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  operations   Operation[]
+  access       ProjectAccess[]
+  invites      ProjectInvite[]
+
+  @@index([ownerId])
+}
+
+model Operation {
+  id           String        @id @default(cuid())
+  projectId    String
+  categoryId   String
+  type         OperationType
+  // сума у валюті операції
+  amount       Decimal       @db.Decimal(18, 2)
+  currency     Currency
+  // курс перерахунку у валюту проєкту (за даними НБУ на дату операції)
+  exchangeRate Decimal       @db.Decimal(18, 6)
+  // сума у валюті проєкту
+  amountBase   Decimal       @db.Decimal(18, 2)
+  date         DateTime      @db.Date
+  description  String        @default("")
+  createdById  String
+  createdAt    DateTime      @default(now())
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdBy    User          @relation("OperationAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([projectId, date])
+}
+
+model ProjectAccess {
+  projectId String
+  userId    String
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+}
+
+model ProjectInvite {
+  id         String    @id @default(cuid())
+  projectId  String
+  email      String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String?
+  entityId  String?
+  details   Json?
+  ip        String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([action])
+}
