@@ -6,6 +6,7 @@ import { formAction, guard, UserError } from '../server/action-utils.ts'
 import { audit } from '../server/audit.ts'
 import { requireUser } from '../server/auth.ts'
 import { db } from '../server/db.ts'
+import { t } from '../server/i18n.ts'
 
 export const createProjectAction = formAction(projectSchema, async (data) => {
   const user = requireUser('USER')
@@ -18,11 +19,11 @@ export const updateProjectAction = formAction(projectSchema.extend({ projectId: 
   const { project } = await requireProjectAccess(projectId, 'write')
   if (data.currency !== project.currency) {
     const count = await db.operation.count({ where: { projectId } })
-    if (count > 0) throw new UserError('Валюту проєкту не можна змінити, коли вже є операції')
+    if (count > 0) throw new UserError(t('err.currencyLocked'))
   }
   await db.project.update({ where: { id: projectId }, data })
   await audit('PROJECT_UPDATE', { entity: 'Project', entityId: projectId })
-  return { ok: true, message: 'Зміни збережено' }
+  return { ok: true, message: t('msg.saved') }
 })
 
 export async function deleteProjectAction(projectId: unknown) {

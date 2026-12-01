@@ -83,13 +83,14 @@ export function periodIndex(start: Date, date: Date, periodicity: Periodicity): 
   return Math.max(0, Math.floor(months / MONTHS_PER_PERIOD[periodicity]))
 }
 
-export function periodLabel(start: Date, index: number, periodicity: Periodicity): string {
+export function periodLabel(start: Date, index: number, periodicity: Periodicity, locale: 'uk' | 'en' = 'uk'): string {
   const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + index * MONTHS_PER_PERIOD[periodicity], 1))
   const y = d.getUTCFullYear()
   const m = d.getUTCMonth()
   if (periodicity === 'YEAR') return String(y)
-  if (periodicity === 'QUARTER') return `${Math.floor(m / 3) + 1} квартал ${y}`
-  return `${String(m + 1).padStart(2, '0')}.${y}`
+  const q = Math.floor(m / 3) + 1
+  if (periodicity === 'QUARTER') return locale === 'en' ? `Quarter ${q} ${y}` : `${q} квартал ${y}`
+  return `${String(m + 1).padStart(2, '0')}${locale === 'en' ? '/' : '.'}${y}`
 }
 
 /** NPV = Σ CF_t / (1 + r)^t */
@@ -179,11 +180,12 @@ export function buildPeriods(
   start: Date,
   periodicity: Periodicity,
   periodRate: number,
+  locale: 'uk' | 'en' = 'uk',
 ): PeriodRow[] {
   const count = items.reduce((max, it) => Math.max(max, periodIndex(start, it.date, periodicity) + 1), 1)
   const rows: PeriodRow[] = Array.from({ length: count }, (_, i) => ({
     index: i,
-    label: periodLabel(start, i, periodicity),
+    label: periodLabel(start, i, periodicity, locale),
     income: 0,
     expense: 0,
     investment: 0,
@@ -217,10 +219,10 @@ export function buildPeriods(
 
 export function analyze(
   items: FlowItem[],
-  opts: { start: Date; periodicity: Periodicity; annualDiscountRate: number },
+  opts: { start: Date; periodicity: Periodicity; annualDiscountRate: number; locale?: 'uk' | 'en' },
 ): FinancialSummary {
   const periodRate = periodRateFromAnnual(opts.annualDiscountRate, opts.periodicity)
-  const periods = buildPeriods(items, opts.start, opts.periodicity, periodRate)
+  const periods = buildPeriods(items, opts.start, opts.periodicity, periodRate, opts.locale)
 
   const totalIncome = periods.reduce((s, p) => s + p.income, 0)
   const totalExpense = periods.reduce((s, p) => s + p.expense, 0)

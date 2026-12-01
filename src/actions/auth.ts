@@ -7,6 +7,7 @@ import { checkRateLimit, clearFailures, createSession, destroySession, registerF
 import { ctx } from '../server/context.ts'
 import { hashPassword, randomToken, sha256, verifyPassword } from '../server/crypto.ts'
 import { db } from '../server/db.ts'
+import { t } from '../server/i18n.ts'
 import { mail } from '../server/mail.ts'
 
 const home = (role: string) => (role === 'ADMIN' ? '/admin/users' : role === 'ANALYST' ? '/shared' : '/dashboard')
@@ -20,9 +21,9 @@ async function issueToken(userId: string, type: 'EMAIL_VERIFY' | 'PASSWORD_RESET
 }
 
 export const registerAction = formAction(registerSchema, async (data) => {
-  if (ctx().user) throw new UserError('Ви вже увійшли в систему')
+  if (ctx().user) throw new UserError(t('err.alreadyLoggedIn'))
   const exists = await db.user.findUnique({ where: { email: data.email } })
-  if (exists) throw new UserError('Користувач з таким email уже існує')
+  if (exists) throw new UserError(t('err.emailTaken'))
 
   // реєстрація за запрошенням → роль аналітика з доступом до проєкту
   const invite = data.invite
@@ -53,22 +54,22 @@ export const registerAction = formAction(registerSchema, async (data) => {
 
   const token = await issueToken(user.id, 'EMAIL_VERIFY', 24 * 3600_000)
   await mail.verifyEmail(user.email, token)
-  return { ok: true, message: 'Реєстрація успішна! Ми надіслали лист для підтвердження email.' }
+  return { ok: true, message: t('msg.registered') }
 })
 
 export const loginAction = formAction(loginSchema, async (data) => {
   const key = `${ctx().ip}:${data.email}`
-  if (!checkRateLimit(key)) throw new UserError('Забагато невдалих спроб. Спробуйте через 15 хвилин.')
+  if (!checkRateLimit(key)) throw new UserError(t('err.tooManyAttempts'))
 
   const user = await db.user.findUnique({ where: { email: data.email } })
   const valid = user?.passwordHash ? await verifyPassword(data.password, user.passwordHash) : false
   if (!user || !valid) {
     registerFailure(key)
     await audit('AUTH_LOGIN_FAILED', { userId: user?.id ?? null, details: { email: data.email } })
-    throw new UserError('Невірний email або пароль')
+    throw new UserError(t('err.badCredentials'))
   }
-  if (user.isBlocked) throw new UserError('Обліковий запис заблоковано адміністратором')
-  if (!user.emailVerified) throw new UserError('Спершу підтвердіть email — перевірте пошту')
+  if (user.isBlocked) throw new UserError(t('err.blocked'))
+  if (!user.emailVerified) throw new UserError(t('err.notVerified'))
 
   clearFailures(key)
   await createSession({ id: user.id, email: user.email, name: user.name, role: user.role })
@@ -91,13 +92,13 @@ export const forgotPasswordAction = formAction(forgotSchema, async (data) => {
     await audit('AUTH_PASSWORD_RESET_REQUEST', { userId: user.id })
   }
   // однакова відповідь, щоб не розкривати наявність облікового запису
-  return { ok: true, message: 'Якщо такий обліковий запис існує, ми надіслали лист з інструкціями.' }
+  return { ok: true, message: t('msg.resetSent') }
 })
 
 export const resetPasswordAction = formAction(resetSchema, async (data) => {
   const token = await db.authToken.findUnique({ where: { tokenHash: sha256(data.token) } })
   if (!token || token.type !== 'PASSWORD_RESET' || token.usedAt || token.expiresAt < new Date()) {
-    throw new UserError('Посилання недійсне або застаріле')
+    throw new UserError(t('err.linkInvalid'))
   }
   await db.$transaction([
     db.user.update({ where: { id: token.userId }, data: { passwordHash: await hashPassword(data.password) } }),
@@ -106,5 +107,5 @@ export const resetPasswordAction = formAction(resetSchema, async (data) => {
     db.session.deleteMany({ where: { userId: token.userId } }),
   ])
   await audit('AUTH_PASSWORD_RESET', { userId: token.userId })
-  return { ok: true, message: 'Пароль змінено. Тепер можна увійти.' }
+  return { ok: true, message: t('msg.passwordChanged') }
 })

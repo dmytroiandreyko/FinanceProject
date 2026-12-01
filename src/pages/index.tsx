@@ -2,6 +2,7 @@ import type React from 'react'
 import type { ResolvedRoute } from '../routes.tsx'
 import { AccessError } from '../server/auth.ts'
 import type { SessionUser } from '../server/context.ts'
+import { t } from '../server/i18n.ts'
 import { AdminAuditPage, AdminCategoriesPage, AdminUsersPage } from './admin.tsx'
 import { ForgotPage, HomePage, LoginPage, RegisterPage, ResetPage, VerifyPage } from './auth.tsx'
 import { DashboardPage, ProjectEditPage, ProjectNewPage, ProjectPage, ProjectsPage, SharedPage } from './projects.tsx'
@@ -11,23 +12,25 @@ type Rendered = { title?: string; node: React.ReactNode }
 function ErrorPage({ code, title, text }: { code: number; title: string; text: string }) {
   return (
     <div className="mx-auto mt-16 max-w-md text-center">
-      <p className="text-5xl font-bold text-indigo-600">{code}</p>
-      <h1 className="mt-3 text-xl font-semibold text-slate-900">{title}</h1>
-      <p className="mt-2 text-sm text-slate-600">{text}</p>
+      <p className="text-5xl font-bold text-indigo-600 dark:text-indigo-400">{code}</p>
+      <h1 className="mt-3 text-xl font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
+      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{text}</p>
       <a href="/" className="btn-primary mt-6">
-        На головну
+        {t('common.toHome')}
       </a>
     </div>
   )
 }
 
-const forbidden = (text = 'У вашої ролі немає доступу до цієї сторінки.'): Rendered => ({
-  title: 'Доступ заборонено',
-  node: <ErrorPage code={403} title="Доступ заборонено" text={text} />,
+const forbidden = (text = t('page.forbidden.text')): Rendered => ({
+  title: t('page.forbidden'),
+  node: <ErrorPage code={403} title={t('page.forbidden')} text={text} />,
 })
 
 export async function renderPage(route: ResolvedRoute, url: URL, user: SessionUser | null): Promise<Rendered> {
-  if (route.kind === 'not-found') return { title: 'Не знайдено', node: <ErrorPage code={404} title="Сторінку не знайдено" text="Перевірте адресу." /> }
+  if (route.kind === 'not-found') {
+    return { title: t('page.notFound'), node: <ErrorPage code={404} title={t('page.notFound')} text={t('page.notFound.text')} /> }
+  }
   if (route.kind === 'forbidden') return forbidden()
   if (route.kind === 'redirect') return { node: null }
 
@@ -37,33 +40,33 @@ export async function renderPage(route: ResolvedRoute, url: URL, user: SessionUs
       case 'home':
         return { node: <HomePage user={user} /> }
       case 'login':
-        return { title: 'Вхід', node: <LoginPage url={url} /> }
+        return { title: t('auth.login'), node: <LoginPage url={url} /> }
       case 'register':
-        return { title: 'Реєстрація', node: <RegisterPage url={url} /> }
+        return { title: t('auth.register'), node: <RegisterPage url={url} /> }
       case 'forgot':
-        return { title: 'Відновлення пароля', node: <ForgotPage /> }
+        return { title: t('auth.forgotTitle'), node: <ForgotPage /> }
       case 'reset':
-        return { title: 'Новий пароль', node: <ResetPage url={url} /> }
+        return { title: t('auth.resetTitle'), node: <ResetPage url={url} /> }
       case 'verify':
-        return { title: 'Підтвердження email', node: await VerifyPage({ url }) }
+        return { title: t('auth.verifyTitle'), node: await VerifyPage({ url }) }
       case 'dashboard':
-        return { title: 'Дашборд', node: await DashboardPage({ user: user! }) }
+        return { title: t('nav.dashboard'), node: await DashboardPage({ user: user! }) }
       case 'projects':
-        return { title: 'Проєкти', node: await ProjectsPage({ user: user! }) }
+        return { title: t('nav.projects'), node: await ProjectsPage({ user: user! }) }
       case 'project-new':
-        return { title: 'Новий проєкт', node: await ProjectNewPage() }
+        return { title: t('pform.newTitle'), node: await ProjectNewPage() }
       case 'project-edit':
-        return { title: 'Налаштування проєкту', node: await ProjectEditPage({ id: param }) }
+        return { title: t('pform.settings'), node: await ProjectEditPage({ id: param }) }
       case 'project':
-        return { title: 'Проєкт', node: await ProjectPage({ id: param, url }) }
+        return { title: t('nav.projects'), node: await ProjectPage({ id: param, url }) }
       case 'shared':
-        return { title: 'Доступні проєкти', node: await SharedPage({ user: user! }) }
+        return { title: t('nav.shared'), node: await SharedPage({ user: user! }) }
       case 'admin-users':
-        return { title: 'Користувачі', node: await AdminUsersPage({ user: user!, url }) }
+        return { title: t('nav.users'), node: await AdminUsersPage({ user: user!, url }) }
       case 'admin-categories':
-        return { title: 'Категорії', node: await AdminCategoriesPage() }
+        return { title: t('nav.categories'), node: await AdminCategoriesPage() }
       case 'admin-audit':
-        return { title: 'Журнал аудиту', node: await AdminAuditPage({ url }) }
+        return { title: t('nav.audit'), node: await AdminAuditPage({ url }) }
     }
   } catch (e) {
     if (e instanceof AccessError) return forbidden(e.message)

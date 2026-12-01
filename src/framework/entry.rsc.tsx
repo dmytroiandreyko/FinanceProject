@@ -10,7 +10,8 @@ import type { ReactFormState } from 'react-dom/client'
 import { Root } from '../root.tsx'
 import { resolveRoute } from '../routes.tsx'
 import { resolveSession } from '../server/auth.ts'
-import { runWithContext, type RequestContext } from '../server/context.ts'
+import { detectLocale } from '../i18n/index.ts'
+import { parseCookies, runWithContext, type RequestContext } from '../server/context.ts'
 import { handleHttpRoute } from '../server/http-routes.ts'
 import { parseRenderRequest } from './request.tsx'
 
@@ -56,11 +57,14 @@ async function handler(request: Request): Promise<Response> {
   }
 
   const session = await resolveSession(request)
+  const cookies = parseCookies(request.headers.get('cookie'))
   const context: RequestContext = {
     request,
     url,
     ip: clientIp(request),
     user: session.user,
+    locale: detectLocale(cookies.lang, request.headers.get('accept-language')),
+    theme: cookies.theme === 'light' || cookies.theme === 'dark' ? cookies.theme : 'system',
     sessionId: session.sessionId,
     setCookies: [],
   }
@@ -86,7 +90,7 @@ async function handler(request: Request): Promise<Response> {
           returnValue = { ok: true, data }
         } catch (e) {
           console.error('[server function]', e)
-          returnValue = { ok: false, data: new Error('Помилка сервера') }
+          returnValue = { ok: false, data: new Error(context.locale === 'en' ? 'Server error' : 'Помилка сервера') }
           actionStatus = 500
         }
       } else {
@@ -110,7 +114,7 @@ async function handler(request: Request): Promise<Response> {
     }
 
     const rscPayload: RscPayload = {
-      root: <Root url={url} route={route} user={context.user} />,
+      root: <Root url={url} route={route} user={context.user} locale={context.locale} theme={context.theme} />,
       formState,
       returnValue,
       redirect: route.kind === 'redirect' ? route.to : undefined,

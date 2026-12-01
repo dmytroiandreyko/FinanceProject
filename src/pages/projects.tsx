@@ -4,12 +4,16 @@ import { CashFlowChart, CategoryChart, PaybackChart } from '../components/charts
 import { ActionButton, ActionForm, DeleteOperationButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
-import { CURRENCY_WORDS, PERIODICITY_ADVERB, TYPE_LABELS, UNITS, date, money, num, plural, pct, years } from '../lib/format.ts'
+import type { DictKey } from '../i18n/index.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
 import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics.ts'
 import type { SessionUser } from '../server/context.ts'
 import { db } from '../server/db.ts'
+import { fmt } from '../server/i18n.ts'
 import { getCurrentRates, getDiscountRate } from '../server/nbu.ts'
+
+const muted = 'text-slate-500 dark:text-slate-400'
+const heading = 'text-slate-900 dark:text-slate-100'
 
 // ---------------------------------------------------------------- список
 
@@ -23,31 +27,38 @@ async function loadProjectCards(user: SessionUser) {
 }
 
 function ProjectCards({ items }: { items: ProjectAnalytics[] }) {
+  const f = fmt()
+  const { t } = f
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {items.map(({ project: p, summary: s }) => (
-        <a key={p.id} href={`/projects/${p.id}`} className="card block p-5 transition hover:border-indigo-300 hover:shadow-md">
+        <a
+          key={p.id}
+          href={`/projects/${p.id}`}
+          className="card block p-5 transition hover:border-indigo-300 hover:shadow-md dark:hover:border-indigo-500/60"
+        >
           <div className="flex items-start justify-between gap-2">
-            <h3 className="font-semibold text-slate-900">{p.name}</h3>
+            <h3 className={`font-semibold ${heading}`}>{p.name}</h3>
             <Badge tone={s.npv >= 0 ? 'green' : 'red'}>{s.npv >= 0 ? '▲ NPV ≥ 0' : '▼ NPV < 0'}</Badge>
           </div>
-          {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{p.description}</p>}
+          {p.description && <p className={`mt-1 line-clamp-2 text-sm ${muted}`}>{p.description}</p>}
           <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
             <div>
-              <dt className="text-xs text-slate-500">Прибуток</dt>
-              <dd className="font-medium tabular-nums">{money(s.profit, p.currency)}</dd>
+              <dt className={`text-xs ${muted}`}>{t('projects.profit')}</dt>
+              <dd className="font-medium tabular-nums">{f.money(s.profit, p.currency)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">NPV</dt>
-              <dd className="font-medium tabular-nums">{money(s.npv, p.currency)}</dd>
+              <dt className={`text-xs ${muted}`}>NPV</dt>
+              <dd className="font-medium tabular-nums">{f.money(s.npv, p.currency)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">IRR</dt>
-              <dd className="font-medium tabular-nums">{pct(s.irr)}</dd>
+              <dt className={`text-xs ${muted}`}>IRR</dt>
+              <dd className="font-medium tabular-nums">{f.pct(s.irr)}</dd>
             </div>
           </dl>
-          <p className="mt-3 text-xs text-slate-400">
-            {p.currency} · старт {date(p.startDate)} · {plural(s.periods.length, UNITS.period)}, аналіз {PERIODICITY_ADVERB[p.periodicity]}
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
+            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {f.plural(s.periods.length, 'period')},{' '}
+            {t('projects.analysis', { adverb: t(`periodicity.adverb.${p.periodicity}`) })}
           </p>
         </a>
       ))}
@@ -56,6 +67,8 @@ function ProjectCards({ items }: { items: ProjectAnalytics[] }) {
 }
 
 export async function DashboardPage({ user }: { user: SessionUser }) {
+  const f = fmt()
+  const { t } = f
   const [items, rates, recent] = await Promise.all([
     loadProjectCards(user),
     getCurrentRates(),
@@ -72,66 +85,76 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
   return (
     <>
       <PageHeader
-        title={`Вітаємо, ${user.name}!`}
-        subtitle="Огляд ваших бізнес-проєктів"
+        title={t('dash.welcome', { name: user.name })}
+        subtitle={t('dash.subtitle')}
         actions={
           <a href="/projects/new" className="btn-primary">
-            + Новий проєкт
+            {t('projects.new')}
           </a>
         }
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Проєктів" value={String(items.length)} />
-        <Stat label="З NPV ≥ 0" value={`${positive} з ${items.length}`} tone={positive > 0 ? 'good' : 'neutral'} hint="ефективні інвестиції" />
-        <Stat label="Операцій" value={String(totalOps)} />
+        <Stat label={t('dash.projects')} value={String(items.length)} />
+        <Stat
+          label={t('dash.positive')}
+          value={t('dash.positiveOf', { n: positive, total: items.length })}
+          tone={positive > 0 ? 'good' : 'neutral'}
+          hint={t('dash.positiveHint')}
+        />
+        <Stat label={t('dash.operations')} value={String(totalOps)} />
         <div className="card p-4">
-          <div className="text-xs font-medium tracking-wide text-slate-500 uppercase">Курси НБУ</div>
+          <div className={`text-xs font-medium tracking-wide uppercase ${muted}`}>{t('dash.rates')}</div>
           {rates ? (
             <ul className="mt-1 grid grid-cols-2 gap-x-3 text-sm tabular-nums">
               {rates.map((r) => (
                 <li key={r.cc}>
-                  <span className="text-slate-500">{r.cc}</span> {num(r.rate, 4)}
+                  <span className={muted}>{r.cc}</span> {f.num(r.rate, 4)}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-slate-500">API НБУ недоступне</p>
+            <p className={`mt-1 text-sm ${muted}`}>{t('dash.ratesDown')}</p>
           )}
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">Проєкти</h2>
+          <h2 className={`mb-3 text-sm font-semibold ${heading}`}>{t('nav.projects')}</h2>
           {items.length ? (
             <ProjectCards items={items.slice(0, 6)} />
           ) : (
-            <Empty title="Поки що немає проєктів">
+            <Empty title={t('dash.noProjects')}>
               <a href="/projects/new" className="link">
-                Створіть перший проєкт
+                {t('dash.createFirst')}
               </a>{' '}
-              та додайте операції — показники розрахуються автоматично.
+              {t('dash.createFirstTail')}
             </Empty>
           )}
         </div>
-        <Card title="Останні операції">
+        <Card title={t('dash.recent')}>
           {recent.length === 0 ? (
-            <p className="text-sm text-slate-500">Операцій ще немає</p>
+            <p className={`text-sm ${muted}`}>{t('dash.noOps')}</p>
           ) : (
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
               {recent.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
-                    <a href={`/projects/${o.project.id}?tab=operations`} className="block truncate font-medium text-slate-800 hover:text-indigo-700">
+                    <a
+                      href={`/projects/${o.project.id}?tab=operations`}
+                      className="block truncate font-medium text-slate-800 hover:text-indigo-700 dark:text-slate-200 dark:hover:text-indigo-300"
+                    >
                       {o.category.name}
                     </a>
-                    <span className="text-xs text-slate-500">
-                      {o.project.name} · {date(o.date)}
+                    <span className={`text-xs ${muted}`}>
+                      {o.project.name} · {f.date(o.date)}
                     </span>
                   </div>
-                  <span className={`shrink-0 tabular-nums ${o.type === 'INCOME' ? 'text-emerald-700' : 'text-slate-700'}`}>
+                  <span
+                    className={`shrink-0 tabular-nums ${o.type === 'INCOME' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'}`}
+                  >
                     {o.type === 'INCOME' ? '+' : '−'}
-                    {money(Number(o.amountBase), o.project.currency)}
+                    {f.money(Number(o.amountBase), o.project.currency)}
                   </span>
                 </li>
               ))}
@@ -144,33 +167,31 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
 }
 
 export async function ProjectsPage({ user }: { user: SessionUser }) {
+  const { t } = fmt()
   const items = await loadProjectCards(user)
   return (
     <>
       <PageHeader
-        title="Мої проєкти"
-        subtitle={`${items.length} проєкт(ів)`}
+        title={t('projects.mine')}
+        subtitle={t('projects.count', { n: items.length })}
         actions={
           <a href="/projects/new" className="btn-primary">
-            + Новий проєкт
+            {t('projects.new')}
           </a>
         }
       />
-      {items.length ? <ProjectCards items={items} /> : <Empty title="Проєктів немає">Створіть перший проєкт, щоб почати облік.</Empty>}
+      {items.length ? <ProjectCards items={items} /> : <Empty title={t('projects.none')}>{t('projects.noneText')}</Empty>}
     </>
   )
 }
 
 export async function SharedPage({ user }: { user: SessionUser }) {
+  const { t } = fmt()
   const items = await loadProjectCards(user)
   return (
     <>
-      <PageHeader title="Доступні проєкти" subtitle="Проєкти, до яких вам надано доступ для перегляду" />
-      {items.length ? (
-        <ProjectCards items={items} />
-      ) : (
-        <Empty title="Вам ще не надали доступ до жодного проєкту">Попросіть власника проєкту надіслати запрошення на ваш email.</Empty>
-      )}
+      <PageHeader title={t('nav.shared')} subtitle={t('shared.subtitle')} />
+      {items.length ? <ProjectCards items={items} /> : <Empty title={t('shared.none')}>{t('shared.noneText')}</Empty>}
     </>
   )
 }
@@ -178,59 +199,50 @@ export async function SharedPage({ user }: { user: SessionUser }) {
 // ---------------------------------------------------------------- форма проєкту
 
 function ProjectFields({ p, suggestedRate }: { p?: ProjectAnalytics['project']; suggestedRate: { value: number; source: string } }) {
+  const f = fmt()
+  const { t } = f
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
-        <Field name="name" label="Назва проєкту" defaultValue={p?.name} required />
+        <Field name="name" label={t('pform.name')} defaultValue={p?.name} required />
       </div>
       <div className="sm:col-span-2">
-        <Field name="description" label="Опис" textarea defaultValue={p?.description} />
+        <Field name="description" label={t('pform.description')} textarea defaultValue={p?.description} />
       </div>
       <Field
         name="currency"
-        label="Валюта обліку"
+        label={t('pform.currency')}
         defaultValue={p?.currency ?? 'UAH'}
-        options={[
-          { value: 'UAH', label: 'UAH — гривня' },
-          { value: 'USD', label: 'USD — долар США' },
-          { value: 'EUR', label: 'EUR — євро' },
-        ]}
+        options={(['UAH', 'USD', 'EUR'] as const).map((c) => ({ value: c, label: t(`pform.cur.${c}`) }))}
       />
-      <Field name="startDate" label="Дата старту" type="date" defaultValue={p?.startDate ?? new Date().toISOString().slice(0, 10)} required />
+      <Field name="startDate" label={t('pform.startDate')} type="date" defaultValue={p?.startDate ?? new Date().toISOString().slice(0, 10)} required />
       <Field
         name="discountRate"
-        label="Ставка дисконтування, % річних"
+        label={t('pform.rate')}
         type="number"
         step="0.01"
         defaultValue={p?.discountRate ?? suggestedRate.value}
-        hint={
-          suggestedRate.source === 'nbu'
-            ? `Облікова ставка НБУ: ${num(suggestedRate.value)} %`
-            : `Рекомендоване значення: ${num(suggestedRate.value)} % (облікова ставка НБУ)`
-        }
+        hint={t(suggestedRate.source === 'nbu' ? 'pform.rateNbu' : 'pform.rateDefault', { rate: f.num(suggestedRate.value) })}
         required
       />
       <Field
         name="periodicity"
-        label="Період аналізу"
+        label={t('pform.periodicity')}
         defaultValue={p?.periodicity ?? 'MONTH'}
-        options={[
-          { value: 'MONTH', label: 'Місяць' },
-          { value: 'QUARTER', label: 'Квартал' },
-          { value: 'YEAR', label: 'Рік' },
-        ]}
+        options={(['MONTH', 'QUARTER', 'YEAR'] as const).map((v) => ({ value: v, label: t(`periodicity.${v}`) }))}
       />
     </div>
   )
 }
 
 export async function ProjectNewPage() {
+  const { t } = fmt()
   const rate = await getDiscountRate()
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="Новий проєкт" />
+      <PageHeader title={t('pform.newTitle')} />
       <Card>
-        <ActionForm action={createProjectAction} submitLabel="Створити проєкт">
+        <ActionForm action={createProjectAction} submitLabel={t('pform.create')}>
           <ProjectFields suggestedRate={rate} />
         </ActionForm>
       </Card>
@@ -239,21 +251,33 @@ export async function ProjectNewPage() {
 }
 
 export async function ProjectEditPage({ id }: { id: string }) {
+  const { t } = fmt()
   await requireProjectAccess(id, 'write')
   const [a, rate] = await Promise.all([loadProjectAnalytics(id), getDiscountRate()])
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <PageHeader title="Налаштування проєкту" subtitle={<a href={`/projects/${id}`} className="link">← До проєкту</a>} />
+      <PageHeader
+        title={t('pform.settings')}
+        subtitle={
+          <a href={`/projects/${id}`} className="link">
+            {t('pform.back')}
+          </a>
+        }
+      />
       <Card>
-        <ActionForm action={updateProjectAction} submitLabel="Зберегти" hidden={{ projectId: id }}>
+        <ActionForm action={updateProjectAction} submitLabel={t('common.save')} hidden={{ projectId: id }}>
           <ProjectFields p={a.project} suggestedRate={rate} />
         </ActionForm>
       </Card>
-      <Card title="Небезпечна зона">
+      <Card title={t('pform.danger')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-600">Видалення проєкту знищить усі його операції. Дію не можна скасувати.</p>
-          <ActionButton action={deleteProjectAction.bind(null, id)} confirm="Натисніть ще раз для видалення" className="btn-secondary text-red-700">
-            Видалити проєкт
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t('pform.dangerText')}</p>
+          <ActionButton
+            action={deleteProjectAction.bind(null, id)}
+            confirm={t('pform.deleteConfirm')}
+            className="btn-secondary text-red-700 dark:text-red-400"
+          >
+            {t('pform.delete')}
           </ActionButton>
         </div>
       </Card>
@@ -264,12 +288,14 @@ export async function ProjectEditPage({ id }: { id: string }) {
 // ---------------------------------------------------------------- деталі проєкту
 
 const TABS = [
-  ['overview', 'Аналітика'],
-  ['operations', 'Операції'],
-  ['access', 'Доступ'],
+  ['overview', 'tab.overview'],
+  ['operations', 'tab.operations'],
+  ['access', 'tab.access'],
 ] as const
 
 export async function ProjectPage({ id, url }: { id: string; url: URL }) {
+  const f = fmt()
+  const { t } = f
   const { isOwner } = await requireProjectAccess(id, 'read')
   const a = await loadProjectAnalytics(id)
   const p = a.project
@@ -282,12 +308,13 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
         title={p.name}
         subtitle={
           <>
-            {!isOwner && <>Власник: {p.ownerName} · </>}
-            {p.currency} · старт {date(p.startDate)} · ставка дисконтування {num(p.discountRate)} % · аналіз {PERIODICITY_ADVERB[p.periodicity]}
+            {!isOwner && <>{t('project.owner', { name: p.ownerName })} · </>}
+            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('project.rate', { rate: f.num(p.discountRate) })} ·{' '}
+            {t('projects.analysis', { adverb: t(`periodicity.adverb.${p.periodicity}`) })}
             {!isOwner && (
               <>
                 {' '}
-                · <Badge tone="amber">лише перегляд</Badge>
+                · <Badge tone="amber">{t('project.readonly')}</Badge>
               </>
             )}
           </>
@@ -302,23 +329,27 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
             </a>
             {isOwner && (
               <a href={`/projects/${id}/edit`} className="btn-secondary">
-                Налаштування
+                {t('project.settings')}
               </a>
             )}
           </>
         }
       />
-      {p.description && <p className="-mt-3 mb-6 max-w-3xl text-sm text-slate-600">{p.description}</p>}
+      {p.description && <p className="-mt-3 mb-6 max-w-3xl text-sm text-slate-600 dark:text-slate-400">{p.description}</p>}
 
-      <nav className="mb-6 flex gap-1 border-b border-slate-200" aria-label="Розділи проєкту">
-        {visibleTabs.map(([k, label]) => (
+      <nav className="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800" aria-label={t('project.tabs')}>
+        {visibleTabs.map(([k, key]) => (
           <a
             key={k}
             href={`/projects/${id}?tab=${k}`}
             aria-current={tab === k ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+              tab === k
+                ? 'border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
           >
-            {label}
+            {t(key)}
           </a>
         ))}
       </nav>
@@ -333,132 +364,137 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
 }
 
 function Overview({ a }: { a: ProjectAnalytics }) {
+  const f = fmt()
+  const { t } = f
   const s = a.summary
   const c = a.project.currency
   if (a.operations.length === 0) {
     return (
-      <Empty title="Немає даних для аналізу">
-        Додайте доходи, витрати та інвестиції на вкладці{' '}
+      <Empty title={t('overview.empty')}>
+        {t('overview.emptyText')}{' '}
         <a href={`/projects/${a.project.id}?tab=operations`} className="link">
-          «Операції»
+          {t('overview.emptyLink')}
         </a>
         .
       </Empty>
     )
   }
   const tone = (v: number | null, good: (x: number) => boolean) => (v === null ? 'neutral' : good(v) ? 'good' : 'bad')
-  const cat = (t: string) => a.byCategory.filter((x) => x.type === t)
+  const cat = (type: string) => a.byCategory.filter((x) => x.type === type)
+  const kinds = [
+    ['INCOME', 'income'],
+    ['EXPENSE', 'expense'],
+    ['INVESTMENT', 'investment'],
+  ] as const
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Доходи" value={money(s.totalIncome, c)} info="Сума всіх надходжень за проєктом у валюті проєкту (виручка, послуги, підписки тощо)." />
-        <Stat label="Витрати" value={money(s.totalExpense, c)} info="Сума поточних витрат проєкту: зарплата, оренда, матеріали, податки тощо. Капіталовкладення сюди не входять." />
+        <Stat label={t('stat.income')} value={f.money(s.totalIncome, c)} info={t('stat.income.info')} />
+        <Stat label={t('stat.expense')} value={f.money(s.totalExpense, c)} info={t('stat.expense.info')} />
         <Stat
-          label="Прибуток"
-          value={money(s.profit, c)}
+          label={t('stat.profit')}
+          value={f.money(s.profit, c)}
           tone={tone(s.profit, (x) => x >= 0)}
-          hint="доходи мінус витрати"
-          info="Операційний прибуток — різниця між доходами та поточними витратами, без урахування інвестицій."
+          hint={t('stat.profit.hint')}
+          info={t('stat.profit.info')}
         />
         <Stat
-          label="Рентабельність"
-          value={pct(s.salesMargin)}
-          hint={`продажів; рентабельність витрат: ${pct(s.costProfitability)}`}
+          label={t('stat.margin')}
+          value={f.pct(s.salesMargin)}
+          hint={t('stat.margin.hint', { value: f.pct(s.costProfitability) })}
           tone={tone(s.salesMargin, (x) => x >= 0)}
-          info="Рентабельність продажів — частка прибутку в доходах. Рентабельність витрат — скільки прибутку приносить кожна гривня витрат."
+          info={t('stat.margin.info')}
         />
       </div>
 
       <div>
-        <h2 className="mb-3 text-sm font-semibold text-slate-900">Ефективність інвестицій · вкладено {money(s.totalInvestment, c)}</h2>
+        <h2 className={`mb-3 text-sm font-semibold ${heading}`}>{t('stat.efficiency', { amount: f.money(s.totalInvestment, c) })}</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Stat
             label="NPV"
-            value={money(s.npv, c)}
+            value={f.money(s.npv, c)}
             tone={tone(s.npv, (x) => x >= 0)}
-            hint={s.npv >= 0 ? 'проєкт вигідний' : 'не окупає ставку дисконтування'}
-            info="Чиста приведена вартість (Net Present Value) — скільки проєкт заробить понад вкладене, у сьогоднішніх грошах. Якщо значення додатне, проєкт вигідний."
+            hint={t(s.npv >= 0 ? 'stat.npv.good' : 'stat.npv.bad')}
+            info={t('stat.npv.info')}
           />
           <Stat
             label="IRR"
-            value={pct(s.irr)}
+            value={f.pct(s.irr)}
             tone={tone(s.irr, (x) => x >= a.project.discountRate)}
-            hint={s.irr === null ? 'грошові потоки не змінюють знак' : s.irr >= a.project.discountRate ? 'вище ставки дисконтування' : 'нижче ставки дисконтування'}
-            info="Внутрішня норма дохідності (Internal Rate of Return) — дохідність проєкту у відсотках річних, за якої він виходить «в нуль». Проєкт привабливий, якщо вона вища за ставку дисконтування."
+            hint={t(s.irr === null ? 'stat.irr.none' : s.irr >= a.project.discountRate ? 'stat.irr.above' : 'stat.irr.below')}
+            info={t('stat.irr.info')}
           />
           <Stat
             label="PI"
-            value={s.pi === null ? '—' : num(s.pi, 3)}
+            value={s.pi === null ? '—' : f.num(s.pi, 3)}
             tone={tone(s.pi, (x) => x >= 1)}
-            hint={s.pi === null ? 'немає інвестицій' : `${num(s.pi, 2)} ${CURRENCY_WORDS[c].gen} на ${CURRENCY_WORDS[c].acc}`}
-            info="Індекс прибутковості (Profitability Index) — скільки гривень доходу дає кожна вкладена гривня з урахуванням знецінення грошей. Значення від 1 і більше означає, що інвестиції окупаються."
+            hint={s.pi === null ? t('stat.pi.none') : t(`stat.pi.hint.${c}` as DictKey, { value: f.num(s.pi, 2) })}
+            info={t('stat.pi.info')}
           />
           <Stat
             label="DPP"
-            value={years(s.dppYears)}
+            value={f.years(s.dppYears)}
             tone={s.dppYears === null ? 'bad' : 'good'}
-            hint={s.dppPeriods !== null ? plural(s.dppPeriods, UNITS[a.project.periodicity]) : 'за наявними даними'}
-            info="Дисконтований строк окупності (Discounted Payback Period) — за скільки часу проєкт окупиться з урахуванням знецінення грошей."
+            hint={s.dppPeriods !== null ? f.plural(s.dppPeriods, a.project.periodicity) : t('stat.dpp.none')}
+            info={t('stat.dpp.info')}
           />
           <Stat
             label="ROI"
-            value={pct(s.roi)}
+            value={f.pct(s.roi)}
             tone={tone(s.roi, (x) => x >= 0)}
-            hint={s.roi === null ? 'немає інвестицій' : 'від вкладених коштів'}
-            info="Рентабельність інвестицій (Return on Investment) — прибуток у відсотках від вкладених коштів: (прибуток − інвестиції) ÷ інвестиції."
+            hint={s.roi === null ? t('stat.pi.none') : t('stat.roi.hint')}
+            info={t('stat.roi.info')}
           />
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Грошові потоки за періодами">
+        <Card title={t('chart.cashflow')}>
           <CashFlowChart periods={s.periods} currency={c} />
         </Card>
-        <Card title="Окупність: накопичений грошовий потік">
+        <Card title={t('chart.payback')}>
           <PaybackChart periods={s.periods} currency={c} />
-          <p className="mt-2 text-xs text-slate-500">Точка перетину дисконтованої кривої з нулем — дисконтований строк окупності (DPP).</p>
+          <p className={`mt-2 text-xs ${muted}`}>{t('chart.paybackNote')}</p>
         </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Доходи за категоріями">
-          <CategoryChart data={cat('INCOME')} currency={c} kind="income" />
-        </Card>
-        <Card title="Витрати за категоріями">
-          <CategoryChart data={cat('EXPENSE')} currency={c} kind="expense" />
-        </Card>
-        <Card title="Інвестиції за категоріями">
-          <CategoryChart data={cat('INVESTMENT')} currency={c} kind="investment" />
-        </Card>
+        {kinds.map(([type, kind]) => (
+          <Card key={type} title={t(`chart.byCategory.${type}`)}>
+            <CategoryChart data={cat(type)} currency={c} kind={kind} />
+          </Card>
+        ))}
       </div>
 
-      <Card title="Таблиця грошових потоків">
+      <Card title={t('table.cashflow')}>
         <div className="-mx-5 -my-5 overflow-x-auto">
           <table className="table tabular-nums">
             <thead>
               <tr>
-                <th>Період</th>
-                <th className="text-right">Доходи</th>
-                <th className="text-right">Витрати</th>
-                <th className="text-right">Інвестиції</th>
-                <th className="text-right">Чистий потік</th>
-                <th className="text-right">Коефіцієнт дисконтування</th>
-                <th className="text-right">Дисконтований потік</th>
-                <th className="text-right">Накопичений дисконтований потік</th>
+                <th>{t('col.period')}</th>
+                {(['col.income', 'col.expense', 'col.investment', 'col.net', 'col.factor', 'col.discounted', 'col.cumulativeDiscounted'] as const).map((k) => (
+                  <th key={k} className="text-right">
+                    {t(k)}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {s.periods.map((r) => (
                 <tr key={r.index}>
                   <td className="whitespace-nowrap">{r.label}</td>
-                  <td className="text-right">{num(r.income)}</td>
-                  <td className="text-right">{num(r.expense)}</td>
-                  <td className="text-right">{num(r.investment)}</td>
-                  <td className={`text-right ${r.net < 0 ? 'text-red-700' : ''}`}>{num(r.net)}</td>
-                  <td className="text-right text-slate-500">{num(r.discountFactor, 4)}</td>
-                  <td className={`text-right ${r.discounted < 0 ? 'text-red-700' : ''}`}>{num(r.discounted)}</td>
-                  <td className={`text-right font-medium ${r.cumulativeDiscounted < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{num(r.cumulativeDiscounted)}</td>
+                  <td className="text-right">{f.num(r.income)}</td>
+                  <td className="text-right">{f.num(r.expense)}</td>
+                  <td className="text-right">{f.num(r.investment)}</td>
+                  <td className={`text-right ${r.net < 0 ? 'text-red-700 dark:text-red-400' : ''}`}>{f.num(r.net)}</td>
+                  <td className={`text-right ${muted}`}>{f.num(r.discountFactor, 4)}</td>
+                  <td className={`text-right ${r.discounted < 0 ? 'text-red-700 dark:text-red-400' : ''}`}>{f.num(r.discounted)}</td>
+                  <td
+                    className={`text-right font-medium ${r.cumulativeDiscounted < 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}
+                  >
+                    {f.num(r.cumulativeDiscounted)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -472,6 +508,8 @@ function Overview({ a }: { a: ProjectAnalytics }) {
 const OPS_PAGE = 50
 
 async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; page: number }) {
+  const f = fmt()
+  const { t } = f
   const p = a.project
   const pages = Math.max(1, Math.ceil(a.operations.length / OPS_PAGE))
   const current = Math.min(page, pages)
@@ -488,11 +526,11 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
       {isOwner && (
         <div className="lg:order-2">
           <Card
-            title={editing ? 'Редагування операції' : 'Нова операція'}
+            title={editing ? t('ops.editTitle') : t('ops.new')}
             actions={
               editing && (
-                <a href={`/projects/${p.id}?tab=operations`} className="text-xs link">
-                  Скасувати
+                <a href={`/projects/${p.id}?tab=operations`} className="link text-xs">
+                  {t('common.cancel')}
                 </a>
               )
             }
@@ -502,42 +540,44 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
         </div>
       )}
       <div className={isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}>
-        <Card title={`Операції (${a.operations.length})`}>
+        <Card title={t('ops.title', { n: a.operations.length })}>
           {a.operations.length === 0 ? (
-            <p className="text-sm text-slate-500">Операцій ще немає.</p>
+            <p className={`text-sm ${muted}`}>{t('ops.none')}</p>
           ) : (
             <div className="-mx-5 -my-5 overflow-x-auto">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Дата</th>
-                    <th>Тип</th>
-                    <th>Категорія</th>
-                    <th className="text-right">Сума</th>
-                    <th className="text-right">У валюті проєкту</th>
+                    <th>{t('col.date')}</th>
+                    <th>{t('col.type')}</th>
+                    <th>{t('col.category')}</th>
+                    <th className="text-right">{t('col.amount')}</th>
+                    <th className="text-right">{t('col.amountBase')}</th>
                     {isOwner && <th />}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((o) => (
-                    <tr key={o.id} className={o.id === editId ? 'bg-indigo-50' : undefined}>
-                      <td className="whitespace-nowrap">{date(o.date)}</td>
+                    <tr key={o.id} className={o.id === editId ? 'bg-indigo-50 dark:bg-indigo-500/15' : undefined}>
+                      <td className="whitespace-nowrap">{f.date(o.date)}</td>
                       <td>
-                        <Badge tone={typeTone[o.type]}>{TYPE_LABELS[o.type]}</Badge>
+                        <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
                       </td>
                       <td>
                         <div>{o.category}</div>
-                        {o.description && <div className="text-xs text-slate-500">{o.description}</div>}
+                        {o.description && <div className={`text-xs ${muted}`}>{o.description}</div>}
                       </td>
-                      <td className="text-right whitespace-nowrap tabular-nums">{money(o.amount, o.currency)}</td>
+                      <td className="text-right whitespace-nowrap tabular-nums">{f.money(o.amount, o.currency)}</td>
                       <td className="text-right whitespace-nowrap tabular-nums">
-                        {money(o.amountBase, p.currency)}
-                        {o.currency !== p.currency && <div className="text-xs text-slate-400">курс {num(o.exchangeRate, 4)}</div>}
+                        {f.money(o.amountBase, p.currency)}
+                        {o.currency !== p.currency && (
+                          <div className="text-xs text-slate-400 dark:text-slate-500">{t('ops.rate', { rate: f.num(o.exchangeRate, 4) })}</div>
+                        )}
                       </td>
                       {isOwner && (
                         <td className="text-right whitespace-nowrap">
-                          <a href={`/projects/${p.id}?tab=operations&edit=${o.id}`} className="mr-2 text-xs link">
-                            Змінити
+                          <a href={`/projects/${p.id}?tab=operations&edit=${o.id}`} className="link mr-2 text-xs">
+                            {t('common.edit')}
                           </a>
                           <DeleteOperationButton projectId={p.id} operationId={o.id} />
                         </td>
@@ -553,15 +593,13 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
           <div className="mt-4 flex items-center gap-3 text-sm">
             {current > 1 && (
               <a className="btn-secondary" href={pageHref(current - 1)}>
-                ← Новіші
+                {t('common.newer')}
               </a>
             )}
-            <span className="text-slate-500">
-              Сторінка {current} з {pages}
-            </span>
+            <span className={muted}>{t('common.pageOf', { page: current, pages })}</span>
             {current < pages && (
               <a className="btn-secondary" href={pageHref(current + 1)}>
-                Старіші →
+                {t('common.older')}
               </a>
             )}
           </div>
@@ -572,33 +610,37 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
 }
 
 async function Access({ projectId }: { projectId: string }) {
+  const f = fmt()
+  const { t } = f
   const [access, invites] = await Promise.all([
-    db.projectAccess.findMany({ where: { projectId }, include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { createdAt: 'asc' } }),
+    db.projectAccess.findMany({
+      where: { projectId },
+      include: { user: { select: { id: true, name: true, email: true } } },
+      orderBy: { createdAt: 'asc' },
+    }),
     db.projectInvite.findMany({ where: { projectId, acceptedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } }),
   ])
   return (
     <div className="grid gap-6 lg:grid-cols-3">
-      <Card title="Надати доступ аналітику">
-        <p className="mb-4 text-sm text-slate-600">
-          Аналітик зможе лише переглядати показники, графіки та звіти. Якщо облікового запису ще немає — буде надіслано запрошення.
-        </p>
-        <ActionForm action={shareProjectAction} submitLabel="Надати доступ" hidden={{ projectId }}>
-          <Field name="email" label="Email аналітика" type="email" required />
+      <Card title={t('access.grantTitle')}>
+        <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">{t('access.grantText')}</p>
+        <ActionForm action={shareProjectAction} submitLabel={t('access.grant')} hidden={{ projectId }}>
+          <Field name="email" label={t('access.email')} type="email" required />
         </ActionForm>
       </Card>
       <div className="space-y-6 lg:col-span-2">
-        <Card title={`Аналітики з доступом (${access.length})`}>
+        <Card title={t('access.list', { n: access.length })}>
           {access.length === 0 ? (
-            <p className="text-sm text-slate-500">Доступ ще нікому не надано.</p>
+            <p className={`text-sm ${muted}`}>{t('access.none')}</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {access.map((x) => (
                 <li key={x.userId} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <span>
-                    <span className="font-medium">{x.user.name}</span> <span className="text-slate-500">{x.user.email}</span>
+                    <span className="font-medium">{x.user.name}</span> <span className={muted}>{x.user.email}</span>
                   </span>
-                  <ActionButton action={revokeAccessAction.bind(null, projectId, x.userId)} confirm="Відкликати?">
-                    Відкликати
+                  <ActionButton action={revokeAccessAction.bind(null, projectId, x.userId)} confirm={t('access.revokeConfirm')}>
+                    {t('access.revoke')}
                   </ActionButton>
                 </li>
               ))}
@@ -606,14 +648,14 @@ async function Access({ projectId }: { projectId: string }) {
           )}
         </Card>
         {invites.length > 0 && (
-          <Card title="Надіслані запрошення">
-            <ul className="divide-y divide-slate-100">
+          <Card title={t('access.invites')}>
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {invites.map((i) => (
                 <li key={i.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <span>
-                    {i.email} <span className="text-xs text-slate-400">до {date(i.expiresAt)}</span>
+                    {i.email} <span className="text-xs text-slate-400 dark:text-slate-500">{t('common.until', { date: f.date(i.expiresAt) })}</span>
                   </span>
-                  <ActionButton action={cancelInviteAction.bind(null, projectId, i.id)}>Скасувати</ActionButton>
+                  <ActionButton action={cancelInviteAction.bind(null, projectId, i.id)}>{t('common.cancel')}</ActionButton>
                 </li>
               ))}
             </ul>

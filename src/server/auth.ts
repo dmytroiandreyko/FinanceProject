@@ -3,13 +3,14 @@ import { audit } from './audit.ts'
 import { ctx, parseCookies, serializeCookie, type Role, type SessionUser } from './context.ts'
 import { randomToken, sha256 } from './crypto.ts'
 import { db } from './db.ts'
+import { t } from './i18n.ts'
 
 export const SESSION_COOKIE = 'sid'
 const SESSION_TTL_DAYS = 30
 
 /** Помилка доступу — перетворюється на зрозуміле повідомлення в інтерфейсі */
 export class AccessError extends Error {
-  constructor(message = 'Недостатньо прав для виконання дії') {
+  constructor(message = t('err.forbidden')) {
     super(message)
     this.name = 'AccessError'
   }
@@ -62,7 +63,7 @@ export function currentUser(): SessionUser | null {
 /** Гарантує автентифікацію та (за потреби) одну з ролей. Перевірка лише на сервері. */
 export function requireUser(...roles: Role[]): SessionUser {
   const user = ctx().user
-  if (!user) throw new AccessError('Потрібно увійти в систему')
+  if (!user) throw new AccessError(t('err.loginRequired'))
   if (roles.length > 0 && !roles.includes(user.role)) {
     void audit('ACCESS_DENIED', { details: { required: roles, role: user.role } })
     throw new AccessError()

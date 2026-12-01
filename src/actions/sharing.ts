@@ -6,17 +6,18 @@ import { formAction, guard, UserError } from '../server/action-utils.ts'
 import { audit } from '../server/audit.ts'
 import { randomToken, sha256 } from '../server/crypto.ts'
 import { db } from '../server/db.ts'
+import { t } from '../server/i18n.ts'
 import { mail } from '../server/mail.ts'
 
 /** Надання аналітику доступу до проєкту (лише перегляд) */
 export const shareProjectAction = formAction(shareSchema, async ({ projectId, email }) => {
   const { user, project } = await requireProjectAccess(projectId, 'write')
-  if (email === user.email) throw new UserError('Не можна надати доступ самому собі')
+  if (email === user.email) throw new UserError(t('err.selfShare'))
 
   const target = await db.user.findUnique({ where: { email } })
   if (target) {
     if (target.role !== 'ANALYST') {
-      throw new UserError('Доступ можна надати лише обліковому запису з роллю «Аналітик»')
+      throw new UserError(t('err.notAnalyst'))
     }
     await db.projectAccess.upsert({
       where: { projectId_userId: { projectId, userId: target.id } },
@@ -25,7 +26,7 @@ export const shareProjectAction = formAction(shareSchema, async ({ projectId, em
     })
     await mail.invite(email, project.name, user.name, null)
     await audit('ACCESS_GRANT', { entity: 'Project', entityId: projectId, details: { analystId: target.id } })
-    return { ok: true, message: `Доступ надано: ${target.name}` }
+    return { ok: true, message: t('msg.accessGranted', { name: target.name }) }
   }
 
   // користувача ще немає — надсилаємо запрошення на реєстрацію
@@ -35,7 +36,7 @@ export const shareProjectAction = formAction(shareSchema, async ({ projectId, em
   })
   await mail.invite(email, project.name, user.name, token)
   await audit('ACCESS_INVITE', { entity: 'Project', entityId: projectId })
-  return { ok: true, message: `Запрошення надіслано на ${email}` }
+  return { ok: true, message: t('msg.inviteSent', { email }) }
 })
 
 export async function revokeAccessAction(projectId: unknown, userId: unknown) {

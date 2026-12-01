@@ -1,66 +1,56 @@
 import { forgotPasswordAction, loginAction, registerAction, resetPasswordAction } from '../actions/auth.ts'
 import { ActionForm, Alert, Field } from '../components/form.tsx'
 import { AuthCard } from '../components/ui.tsx'
+import type { DictKey } from '../i18n/index.ts'
+import { homeFor } from '../routes.tsx'
 import type { SessionUser } from '../server/context.ts'
 import { googleEnabled } from '../server/google.ts'
+import { t } from '../server/i18n.ts'
 import { verifyEmailToken } from '../server/verify-email.ts'
 
+const heroBtn =
+  'rounded-lg bg-white px-5 py-2.5 font-medium text-indigo-700 hover:bg-indigo-50 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-slate-800'
+
 export function HomePage({ user }: { user: SessionUser | null }) {
-  const features = [
-    ['Облік операцій', 'Доходи, витрати та інвестиції за проєктами й категоріями з автоматичним перерахунком валют за курсом НБУ.'],
-    ['Показники ефективності', 'NPV, IRR, PI, DPP і ROI, прибуток і рентабельність — розраховуються на сервері.'],
-    ['Графіки та звіти', 'Динаміка грошових потоків, крива окупності та структура витрат. Експорт у PDF і XLSX.'],
-    ['Спільна робота', 'Надавайте аналітикам доступ лише для перегляду. Розмежування прав за ролями.'],
-  ]
-  const metrics = [
-    ['NPV', 'скільки проєкт заробить понад вкладене, у сьогоднішніх грошах'],
-    ['IRR', 'дохідність проєкту у відсотках, за якої він виходить «в нуль»'],
-    ['PI', 'скільки гривень доходу дає кожна вкладена гривня'],
-    ['DPP', 'за скільки часу проєкт окупиться з урахуванням знецінення грошей'],
-    ['ROI', 'прибуток у відсотках від вкладених коштів'],
-  ]
+  const features = [1, 2, 3, 4].map((i) => [t(`home.f${i}.title` as DictKey), t(`home.f${i}.text` as DictKey)])
+  const metrics = (['NPV', 'IRR', 'PI', 'DPP', 'ROI'] as const).map((k) => [k, t(`home.m.${k}`)])
   return (
     <div className="space-y-12">
-      <section className="rounded-2xl bg-gradient-to-br from-indigo-600 to-slate-900 px-6 py-14 text-white sm:px-12">
-        <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
-          Фінансовий аналіз та оцінювання ефективності бізнес-проєктів
-        </h1>
-        <p className="mt-4 max-w-2xl text-indigo-100">
-          Для малого й середнього бізнесу, стартапів і фінансових аналітиків: від обліку операцій до інвестиційних показників
-          і готових звітів.
-        </p>
+      <section className="rounded-2xl bg-gradient-to-br from-indigo-600 to-slate-900 px-6 py-14 text-white sm:px-12 dark:from-indigo-700 dark:to-slate-900">
+        <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">{t('home.title')}</h1>
+        <p className="mt-4 max-w-2xl text-indigo-100">{t('home.subtitle')}</p>
         <div className="mt-8 flex flex-wrap gap-3">
           {user ? (
-            <a href={user.role === 'ADMIN' ? '/admin/users' : user.role === 'ANALYST' ? '/shared' : '/dashboard'} className="rounded-lg bg-white px-5 py-2.5 font-medium text-indigo-700 hover:bg-indigo-50">
-              Перейти до роботи
+            <a href={homeFor(user)} className={heroBtn}>
+              {t('home.goToWork')}
             </a>
           ) : (
             <>
-              <a href="/register" className="rounded-lg bg-white px-5 py-2.5 font-medium text-indigo-700 hover:bg-indigo-50">
-                Почати безкоштовно
+              <a href="/register" className={heroBtn}>
+                {t('home.start')}
               </a>
               <a href="/login" className="rounded-lg border border-white/40 px-5 py-2.5 font-medium hover:bg-white/10">
-                Увійти
+                {t('nav.login')}
               </a>
             </>
           )}
         </div>
       </section>
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {features.map(([t, d]) => (
-          <div key={t} className="card p-5">
-            <h2 className="font-semibold text-slate-900">{t}</h2>
-            <p className="mt-2 text-sm text-slate-600">{d}</p>
+        {features.map(([title, text]) => (
+          <div key={title} className="card p-5">
+            <h2 className="font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{text}</p>
           </div>
         ))}
       </section>
       <section className="card p-6">
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">Що рахує система</h2>
+        <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">{t('home.metrics')}</h2>
         <dl className="grid gap-3 sm:grid-cols-2">
           {metrics.map(([k, v]) => (
             <div key={k} className="flex gap-3">
-              <dt className="w-12 shrink-0 font-mono font-semibold text-indigo-700">{k}</dt>
-              <dd className="text-sm text-slate-600">— {v}</dd>
+              <dt className="w-12 shrink-0 font-mono font-semibold text-indigo-700 dark:text-indigo-300">{k}</dt>
+              <dd className="text-sm text-slate-600 dark:text-slate-400">— {v}</dd>
             </div>
           ))}
         </dl>
@@ -73,8 +63,8 @@ function GoogleButton() {
   if (!googleEnabled()) return null
   return (
     <>
-      <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-        <span className="h-px flex-1 bg-slate-200" /> або <span className="h-px flex-1 bg-slate-200" />
+      <div className="my-5 flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500">
+        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" /> {t('auth.or')} <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
       </div>
       <a href="/auth/google" className="btn-secondary w-full py-2">
         <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
@@ -83,7 +73,7 @@ function GoogleButton() {
           <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
           <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
         </svg>
-        Увійти через Google
+        {t('auth.google')}
       </a>
     </>
   )
@@ -94,27 +84,27 @@ export function LoginPage({ url }: { url: URL }) {
   const next = url.searchParams.get('next') ?? ''
   return (
     <AuthCard
-      title="Вхід"
+      title={t('auth.login')}
       footer={
         <>
-          Немає облікового запису?{' '}
+          {t('auth.noAccount')}{' '}
           <a href="/register" className="link">
-            Зареєструватися
+            {t('auth.registerLink')}
           </a>
         </>
       }
     >
       {error && (
         <div className="mb-4">
-          <Alert tone="error">{error === 'blocked' ? 'Обліковий запис заблоковано' : 'Не вдалося увійти через Google'}</Alert>
+          <Alert tone="error">{error === 'blocked' ? t('auth.err.blocked') : t('auth.err.oauth')}</Alert>
         </div>
       )}
-      <ActionForm action={loginAction} submitLabel="Увійти" hidden={{ next }}>
-        <Field name="email" label="Email" type="email" autoComplete="email" required />
-        <Field name="password" label="Пароль" type="password" autoComplete="current-password" required />
+      <ActionForm action={loginAction} submitLabel={t('auth.loginBtn')} hidden={{ next }}>
+        <Field name="email" label={t('auth.email')} type="email" autoComplete="email" required />
+        <Field name="password" label={t('auth.password')} type="password" autoComplete="current-password" required />
         <div className="text-right text-sm">
           <a href="/forgot-password" className="link">
-            Забули пароль?
+            {t('auth.forgot')}
           </a>
         </div>
       </ActionForm>
@@ -127,26 +117,26 @@ export function RegisterPage({ url }: { url: URL }) {
   const invite = url.searchParams.get('invite') ?? ''
   return (
     <AuthCard
-      title={invite ? 'Реєстрація аналітика' : 'Реєстрація'}
+      title={invite ? t('auth.registerAnalyst') : t('auth.register')}
       footer={
         <>
-          Вже маєте обліковий запис?{' '}
+          {t('auth.haveAccount')}{' '}
           <a href="/login" className="link">
-            Увійти
+            {t('auth.loginBtn')}
           </a>
         </>
       }
     >
       {invite && (
         <div className="mb-4">
-          <Alert tone="info">Вас запрошено переглядати проєкт. Використайте email, на який надійшло запрошення.</Alert>
+          <Alert tone="info">{t('auth.inviteInfo')}</Alert>
         </div>
       )}
-      <ActionForm action={registerAction} submitLabel="Створити обліковий запис" hidden={invite ? { invite } : undefined}>
-        <Field name="name" label="Ім’я" autoComplete="name" required />
-        <Field name="email" label="Email" type="email" autoComplete="email" required />
-        <Field name="password" label="Пароль" type="password" autoComplete="new-password" hint="Щонайменше 8 символів, літера й цифра" required />
-        <Field name="confirm" label="Повторіть пароль" type="password" autoComplete="new-password" required />
+      <ActionForm action={registerAction} submitLabel={t('auth.registerBtn')} hidden={invite ? { invite } : undefined}>
+        <Field name="name" label={t('auth.name')} autoComplete="name" required />
+        <Field name="email" label={t('auth.email')} type="email" autoComplete="email" required />
+        <Field name="password" label={t('auth.password')} type="password" autoComplete="new-password" hint={t('auth.passwordHint')} required />
+        <Field name="confirm" label={t('auth.confirm')} type="password" autoComplete="new-password" required />
       </ActionForm>
       {!invite && <GoogleButton />}
     </AuthCard>
@@ -155,10 +145,17 @@ export function RegisterPage({ url }: { url: URL }) {
 
 export function ForgotPage() {
   return (
-    <AuthCard title="Відновлення пароля" footer={<a href="/login" className="link">Повернутися до входу</a>}>
-      <p className="mb-4 text-sm text-slate-600">Вкажіть email — ми надішлемо посилання для встановлення нового пароля.</p>
-      <ActionForm action={forgotPasswordAction} submitLabel="Надіслати посилання">
-        <Field name="email" label="Email" type="email" autoComplete="email" required />
+    <AuthCard
+      title={t('auth.forgotTitle')}
+      footer={
+        <a href="/login" className="link">
+          {t('auth.backToLogin')}
+        </a>
+      }
+    >
+      <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">{t('auth.forgotText')}</p>
+      <ActionForm action={forgotPasswordAction} submitLabel={t('auth.forgotBtn')}>
+        <Field name="email" label={t('auth.email')} type="email" autoComplete="email" required />
       </ActionForm>
     </AuthCard>
   )
@@ -167,14 +164,21 @@ export function ForgotPage() {
 export function ResetPage({ url }: { url: URL }) {
   const token = url.searchParams.get('token') ?? ''
   return (
-    <AuthCard title="Новий пароль" footer={<a href="/login" className="link">Перейти до входу</a>}>
+    <AuthCard
+      title={t('auth.resetTitle')}
+      footer={
+        <a href="/login" className="link">
+          {t('auth.toLogin')}
+        </a>
+      }
+    >
       {token ? (
-        <ActionForm action={resetPasswordAction} submitLabel="Змінити пароль" hidden={{ token }}>
-          <Field name="password" label="Новий пароль" type="password" autoComplete="new-password" hint="Щонайменше 8 символів, літера й цифра" required />
-          <Field name="confirm" label="Повторіть пароль" type="password" autoComplete="new-password" required />
+        <ActionForm action={resetPasswordAction} submitLabel={t('auth.resetBtn')} hidden={{ token }}>
+          <Field name="password" label={t('auth.newPassword')} type="password" autoComplete="new-password" hint={t('auth.passwordHint')} required />
+          <Field name="confirm" label={t('auth.confirm')} type="password" autoComplete="new-password" required />
         </ActionForm>
       ) : (
-        <Alert tone="error">Посилання недійсне.</Alert>
+        <Alert tone="error">{t('auth.invalidLink')}</Alert>
       )}
     </AuthCard>
   )
@@ -183,16 +187,16 @@ export function ResetPage({ url }: { url: URL }) {
 export async function VerifyPage({ url }: { url: URL }) {
   const ok = await verifyEmailToken(url.searchParams.get('token'))
   return (
-    <AuthCard title="Підтвердження email">
+    <AuthCard title={t('auth.verifyTitle')}>
       {ok ? (
         <div className="space-y-4">
-          <Alert tone="success">Email підтверджено! Тепер можна увійти.</Alert>
+          <Alert tone="success">{t('auth.verifyOk')}</Alert>
           <a href="/login" className="btn-primary">
-            Увійти
+            {t('auth.loginBtn')}
           </a>
         </div>
       ) : (
-        <Alert tone="error">Посилання недійсне, застаріле або вже використане.</Alert>
+        <Alert tone="error">{t('auth.verifyFail')}</Alert>
       )}
     </AuthCard>
   )

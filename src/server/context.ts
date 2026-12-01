@@ -1,5 +1,8 @@
 import 'server-only'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { Locale } from '../i18n/index.ts'
+
+export type Theme = 'light' | 'dark' | 'system'
 
 export type Role = 'USER' | 'ANALYST' | 'ADMIN'
 
@@ -16,6 +19,8 @@ export interface RequestContext {
   url: URL
   ip: string | null
   user: SessionUser | null
+  locale: Locale
+  theme: Theme
   sessionId: string | null
   /** заголовки Set-Cookie, які буде додано до відповіді */
   setCookies: string[]

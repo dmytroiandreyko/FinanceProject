@@ -3,6 +3,7 @@
 import React, { createContext, useActionState, useContext, useEffect, useState, useTransition } from 'react'
 import type { ActionState } from '../lib/action-state.ts'
 import { deleteOperationAction } from '../actions/operations.ts'
+import { useI18n } from './i18n.tsx'
 import { navigate } from './navigate.ts'
 
 type FormAction = (prev: ActionState, fd: FormData) => Promise<ActionState>
@@ -27,6 +28,7 @@ export function ActionForm({
   hidden?: Record<string, string>
 }) {
   const [state, formAction, pending] = useActionState(action, null)
+  const { t } = useI18n()
 
   useEffect(() => {
     if (state?.ok && state.redirect) navigate(state.redirect)
@@ -40,7 +42,7 @@ export function ActionForm({
         {state?.ok && state.message && <Alert tone="success">{state.message}</Alert>}
         {children}
         <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
-          {pending ? 'Зачекайте…' : submitLabel}
+          {pending ? t('common.wait') : submitLabel}
         </button>
       </form>
     </FormCtx.Provider>
@@ -53,9 +55,9 @@ export function useFormState() {
 
 export function Alert({ tone, children }: { tone: 'error' | 'success' | 'info'; children: React.ReactNode }) {
   const styles = {
-    error: 'border-red-200 bg-red-50 text-red-800',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    info: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+    error: 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/15 text-red-800 dark:text-red-300',
+    success: 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+    info: 'border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-200',
   }[tone]
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${styles}`}>
@@ -89,12 +91,12 @@ export function Field({ name, label, type = 'text', defaultValue, hint, options,
     defaultValue: value,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? `${id}-err` : undefined,
-    className: `input ${error ? 'border-red-400 focus:ring-red-200' : ''}`,
+    className: `input ${error ? 'border-red-400 focus:ring-red-200 dark:border-red-500/60' : ''}`,
     ...rest,
   }
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
         {label}
       </label>
       {options ? (
@@ -111,11 +113,11 @@ export function Field({ name, label, type = 'text', defaultValue, hint, options,
         <input {...common} type={type} />
       )}
       {error ? (
-        <p id={`${id}-err`} className="text-xs text-red-600">
+        <p id={`${id}-err`} className="text-xs text-red-600 dark:text-red-400">
           {error}
         </p>
       ) : (
-        hint && <p className="text-xs text-slate-500">{hint}</p>
+        hint && <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
       )}
     </div>
   )
@@ -128,9 +130,10 @@ type GuardResult = { ok: true; data: unknown } | { ok: false; error: string }
  * без прив'язаної (зашифрованої) дії на кожен рядок таблиці.
  */
 export function DeleteOperationButton({ projectId, operationId }: { projectId: string; operationId: string }) {
+  const { t } = useI18n()
   return (
-    <ActionButton action={() => deleteOperationAction(projectId, operationId)} confirm="Видалити?" className="text-xs text-slate-500 hover:text-red-700">
-      Видалити
+    <ActionButton action={() => deleteOperationAction(projectId, operationId)} confirm={t('common.confirmDelete')} className="text-xs text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400">
+      {t('common.delete')}
     </ActionButton>
   )
 }
@@ -156,8 +159,8 @@ export function ActionButton({
 
   useEffect(() => {
     if (!armed) return
-    const t = setTimeout(() => setArmed(false), 4000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setArmed(false), 4000)
+    return () => clearTimeout(timer)
   }, [armed])
 
   return (
@@ -180,7 +183,7 @@ export function ActionButton({
       >
         {pending ? '…' : armed ? confirm : children}
       </button>
-      {error && <span className="mt-1 text-xs text-red-600">{error}</span>}
+      {error && <span className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</span>}
     </span>
   )
 }

@@ -1,10 +1,15 @@
 import 'server-only'
 import { z } from 'zod'
+import { isDictKey } from '../i18n/index.ts'
 import type { ActionState } from '../lib/action-state.ts'
 import { formToObject } from '../lib/schemas.ts'
 import { AccessError } from './auth.ts'
+import { t } from './i18n.ts'
 
+/** Очікувана помилка для користувача; повідомлення вже перекладене */
 export class UserError extends Error {}
+
+const translateMsg = (m: string) => (isDictKey(m) ? t(m) : m)
 
 /**
  * Обгортка для Server Functions форм: валідує FormData через Zod і перетворює
@@ -20,11 +25,9 @@ export function formAction<S extends z.ZodType>(
     delete values.confirm
     const parsed = schema.safeParse(formToObject(formData))
     if (!parsed.success) {
-      return {
-        error: 'Перевірте правильність заповнення форми',
-        fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]>,
-        values,
-      }
+      const fieldErrors = z.flattenError(parsed.error).fieldErrors as Record<string, string[] | undefined>
+      for (const k of Object.keys(fieldErrors)) fieldErrors[k] = fieldErrors[k]?.map(translateMsg)
+      return { error: t('err.form'), fieldErrors, values }
     }
     try {
       return (await handler(parsed.data)) ?? { ok: true }
@@ -45,7 +48,7 @@ export async function guard<T>(fn: () => Promise<T>): Promise<{ ok: true; data: 
 
 function toMessage(e: unknown): string {
   if (e instanceof AccessError || e instanceof UserError) return e.message
-  if (e instanceof z.ZodError) return 'Некоректні дані запиту'
+  if (e instanceof z.ZodError) return t('err.badRequest')
   console.error('[action]', e)
-  return 'Сталася помилка сервера. Спробуйте пізніше.'
+  return t('err.server')
 }

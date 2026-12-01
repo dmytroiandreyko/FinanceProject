@@ -1,38 +1,41 @@
 import { z } from 'zod'
 
-/** Усі дані з браузера вважаються недовіреними і проходять ці схеми на сервері */
+/**
+ * Усі дані з браузера вважаються недовіреними і проходять ці схеми на сервері.
+ * Повідомлення — ключі словника (src/i18n), перекладаються мовою запиту.
+ */
 
-const trimmed = (max: number) => z.string().trim().max(max, `Не більше ${max} символів`)
-const email = z.string().trim().toLowerCase().email('Некоректний email').max(254)
+const trimmed = (max: number) => z.string().trim().max(max, 'v.tooLong')
+const email = z.string().trim().toLowerCase().email('v.email').max(254, 'v.tooLong')
 const password = z
   .string()
-  .min(8, 'Пароль має містити щонайменше 8 символів')
-  .max(128)
-  .regex(/[A-Za-zА-Яа-яІіЇїЄєҐґ]/, 'Пароль має містити літеру')
-  .regex(/\d/, 'Пароль має містити цифру')
-const id = z.string().min(1).max(64).regex(/^[\w-]+$/, 'Некоректний ідентифікатор')
+  .min(8, 'v.passwordMin')
+  .max(128, 'v.tooLong')
+  .regex(/[A-Za-zА-Яа-яІіЇїЄєҐґ]/, 'v.passwordLetter')
+  .regex(/\d/, 'v.passwordDigit')
+const id = z.string().min(1, 'v.id').max(64, 'v.id').regex(/^[\w-]+$/, 'v.id')
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Некоректна дата')
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'v.date')
   .transform((s) => new Date(s + 'T00:00:00Z'))
-  .refine((d) => !Number.isNaN(d.getTime()) && d.getUTCFullYear() >= 1990 && d.getUTCFullYear() <= 2100, 'Некоректна дата')
+  .refine((d) => !Number.isNaN(d.getTime()) && d.getUTCFullYear() >= 1990 && d.getUTCFullYear() <= 2100, 'v.date')
 
 export const currencySchema = z.enum(['UAH', 'USD', 'EUR'])
 export const operationTypeSchema = z.enum(['INCOME', 'EXPENSE', 'INVESTMENT'])
 
 export const registerSchema = z
   .object({
-    name: trimmed(100).min(2, 'Вкажіть ім’я'),
+    name: trimmed(100).min(2, 'v.name'),
     email,
     password,
     confirm: z.string(),
     invite: z.string().max(100).optional(),
   })
-  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'Паролі не збігаються' })
+  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'v.passwordsMismatch' })
 
 export const loginSchema = z.object({
   email,
-  password: z.string().min(1, 'Вкажіть пароль').max(128),
+  password: z.string().min(1, 'v.passwordRequired').max(128, 'v.tooLong'),
   // лише локальні шляхи — захист від open redirect
   next: z
     .string()
@@ -43,13 +46,13 @@ export const loginSchema = z.object({
 export const forgotSchema = z.object({ email })
 export const resetSchema = z
   .object({ token: z.string().min(10).max(100), password, confirm: z.string() })
-  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'Паролі не збігаються' })
+  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'v.passwordsMismatch' })
 
 export const projectSchema = z.object({
-  name: trimmed(120).min(2, 'Назва занадто коротка'),
+  name: trimmed(120).min(2, 'v.nameShort'),
   description: trimmed(2000).default(''),
   currency: currencySchema,
-  discountRate: z.coerce.number({ message: 'Вкажіть число' }).min(0, 'Ставка не може бути від’ємною').max(200, 'Занадто велика ставка'),
+  discountRate: z.coerce.number({ message: 'v.number' }).min(0, 'v.rateNegative').max(200, 'v.rateTooBig'),
   periodicity: z.enum(['MONTH', 'QUARTER', 'YEAR']),
   startDate: isoDate,
 })
@@ -59,9 +62,9 @@ export const operationSchema = z.object({
   type: operationTypeSchema,
   categoryId: id,
   amount: z.coerce
-    .number({ message: 'Вкажіть суму' })
-    .positive('Сума має бути більшою за 0')
-    .max(1e13, 'Занадто велика сума')
+    .number({ message: 'v.amountRequired' })
+    .positive('v.amountPositive')
+    .max(1e13, 'v.amountTooBig')
     .transform((n) => Math.round(n * 100) / 100),
   currency: currencySchema,
   date: isoDate,
@@ -71,7 +74,7 @@ export const operationSchema = z.object({
 export const shareSchema = z.object({ projectId: id, email })
 
 export const categorySchema = z.object({
-  name: trimmed(80).min(2, 'Назва занадто коротка'),
+  name: trimmed(80).min(2, 'v.nameShort'),
   type: operationTypeSchema,
 })
 

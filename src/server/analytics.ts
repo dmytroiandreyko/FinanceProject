@@ -1,5 +1,6 @@
 import 'server-only'
 import { analyze, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
+import { ctx } from './context.ts'
 import { db } from './db.ts'
 
 export interface ProjectAnalytics {
@@ -41,7 +42,7 @@ export async function loadProjectAnalytics(projectId: string): Promise<ProjectAn
   const discountRate = Number(project.discountRate)
   const summary = analyze(
     project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) })),
-    { start: project.startDate, periodicity: project.periodicity, annualDiscountRate: discountRate },
+    { start: project.startDate, periodicity: project.periodicity, annualDiscountRate: discountRate, locale: ctx().locale },
   )
 
   const cats = new Map<string, { name: string; type: OperationKind; total: number }>()

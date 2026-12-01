@@ -3,6 +3,7 @@ import { audit } from './audit.ts'
 import { AccessError, requireUser } from './auth.ts'
 import type { SessionUser } from './context.ts'
 import { db } from './db.ts'
+import { t } from './i18n.ts'
 
 export type ProjectPermission = 'read' | 'write'
 
@@ -18,14 +19,14 @@ export async function requireProjectAccess(projectId: string, permission: Projec
     where: { id: projectId },
     include: { access: { where: { userId: user.id }, select: { userId: true } } },
   })
-  if (!project) throw new AccessError('Проєкт не знайдено')
+  if (!project) throw new AccessError(t('err.projectNotFound'))
 
   const isOwner = project.ownerId === user.id && user.role === 'USER'
   const isAnalyst = user.role === 'ANALYST' && project.access.length > 0
   const allowed = permission === 'write' ? isOwner : isOwner || isAnalyst
   if (!allowed) {
     await audit('ACCESS_DENIED', { entity: 'Project', entityId: projectId, details: { permission } })
-    throw new AccessError('Проєкт не знайдено або доступ заборонено')
+    throw new AccessError(t('err.projectNotFound'))
   }
   return { user, project, isOwner }
 }

@@ -1,5 +1,6 @@
 import 'server-only'
 import nodemailer, { type Transporter } from 'nodemailer'
+import { t } from './i18n.ts'
 
 let transporter: Transporter | null = null
 
@@ -26,40 +27,29 @@ async function send(to: string, subject: string, text: string, link: string, but
     <h2 style="color:#0f172a">FinProject</h2>
     <p>${escapeHtml(text)}</p>
     <p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#fff;border-radius:8px;text-decoration:none">${escapeHtml(button)}</a></p>
-    <p style="color:#64748b;font-size:12px">Якщо кнопка не працює, відкрийте посилання: ${link}</p>
+    <p style="color:#64748b;font-size:12px">${escapeHtml(t('mail.fallback'))} ${link}</p>
   </div>`
-  const t = getTransporter()
-  if (!t) {
+  const tr = getTransporter()
+  if (!tr) {
     // режим розробки: SMTP не налаштовано — лист виводиться в консоль
-    console.log(`\n[mail] → ${to}\n  Тема: ${subject}\n  ${text}\n  ${link}\n`)
+    console.log(`\n[mail] → ${to}\n  ${subject}\n  ${text}\n  ${link}\n`)
     return
   }
-  await t.sendMail({ from: process.env.MAIL_FROM, to, subject, text: `${text}\n\n${link}`, html })
+  await tr.sendMail({ from: process.env.MAIL_FROM, to, subject, text: `${text}\n\n${link}`, html })
 }
 
+/** Листи надсилаються мовою, якою користувач працює в момент дії */
 export const mail = {
   verifyEmail: (to: string, token: string) =>
-    send(
-      to,
-      'Підтвердження email',
-      'Дякуємо за реєстрацію! Підтвердіть, будь ласка, адресу електронної пошти.',
-      appUrl(`/verify-email?token=${token}`),
-      'Підтвердити email',
-    ),
+    send(to, t('mail.verify.subject'), t('mail.verify.text'), appUrl(`/verify-email?token=${token}`), t('mail.verify.button')),
   resetPassword: (to: string, token: string) =>
+    send(to, t('mail.reset.subject'), t('mail.reset.text'), appUrl(`/reset-password?token=${token}`), t('mail.reset.button')),
+  invite: (to: string, project: string, inviter: string, token: string | null) =>
     send(
       to,
-      'Скидання пароля',
-      'Ви запросили скидання пароля. Посилання дійсне 1 годину.',
-      appUrl(`/reset-password?token=${token}`),
-      'Встановити новий пароль',
-    ),
-  invite: (to: string, projectName: string, inviter: string, token: string | null) =>
-    send(
-      to,
-      `Запрошення до проєкту «${projectName}»`,
-      `${inviter} надав(ла) вам доступ аналітика до проєкту «${projectName}».`,
+      t('mail.invite.subject', { project }),
+      t('mail.invite.text', { project, inviter }),
       token ? appUrl(`/register?invite=${token}`) : appUrl('/shared'),
-      token ? 'Зареєструватися та переглянути' : 'Відкрити проєкт',
+      token ? t('mail.invite.register') : t('mail.invite.open'),
     ),
 }
