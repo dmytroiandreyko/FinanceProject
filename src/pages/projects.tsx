@@ -3,8 +3,10 @@ import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../a
 import { CashFlowChart, CategoryChart, PaybackChart } from '../components/charts.tsx'
 import { ActionButton, ActionForm, DeleteOperationButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
+import { RiskPanel } from '../components/risk.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
 import type { DictKey } from '../i18n/index.ts'
+import { categoryLabel } from '../lib/category.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
 import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics.ts'
 import type { SessionUser } from '../server/context.ts'
@@ -76,7 +78,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
       where: { project: { ownerId: user.id } },
       orderBy: { createdAt: 'desc' },
       take: 8,
-      include: { project: { select: { name: true, currency: true, id: true } }, category: { select: { name: true } } },
+      include: { project: { select: { name: true, currency: true, id: true } }, category: { select: { name: true, nameEn: true } } },
     }),
   ])
   const positive = items.filter((i) => i.summary.npv >= 0).length
@@ -144,7 +146,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
                       href={`/projects/${o.project.id}?tab=operations`}
                       className="block truncate font-medium text-slate-800 hover:text-indigo-700 dark:text-slate-200 dark:hover:text-indigo-300"
                     >
-                      {o.category.name}
+                      {categoryLabel(o.category, f.locale)}
                     </a>
                     <span className={`text-xs ${muted}`}>
                       {o.project.name} · {f.date(o.date)}
@@ -289,6 +291,7 @@ export async function ProjectEditPage({ id }: { id: string }) {
 
 const TABS = [
   ['overview', 'tab.overview'],
+  ['risk', 'tab.risk'],
   ['operations', 'tab.operations'],
   ['access', 'tab.access'],
 ] as const
@@ -355,6 +358,7 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       </nav>
 
       {tab === 'overview' && <Overview a={a} />}
+      {tab === 'risk' && <Risk a={a} />}
       {tab === 'operations' && (
         <Operations a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} page={Math.max(1, Number(url.searchParams.get('page')) || 1)} />
       )}
@@ -505,6 +509,30 @@ function Overview({ a }: { a: ProjectAnalytics }) {
   )
 }
 
+function Risk({ a }: { a: ProjectAnalytics }) {
+  const { t } = fmt()
+  const p = a.project
+  if (a.operations.length === 0) {
+    return (
+      <Empty title={t('overview.empty')}>
+        {t('overview.emptyText')}{' '}
+        <a href={`/projects/${p.id}?tab=operations`} className="link">
+          {t('overview.emptyLink')}
+        </a>
+        .
+      </Empty>
+    )
+  }
+  return (
+    <RiskPanel
+      periods={a.summary.periods.map(({ income, expense, investment }) => ({ income, expense, investment }))}
+      discountRate={p.discountRate}
+      periodicity={p.periodicity}
+      currency={p.currency}
+    />
+  )
+}
+
 const OPS_PAGE = 50
 
 async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; page: number }) {
@@ -516,7 +544,11 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
   const rows = a.operations.slice((current - 1) * OPS_PAGE, current * OPS_PAGE)
   const pageHref = (n: number) => `/projects/${p.id}?tab=operations&page=${n}`
   const categories = isOwner
-    ? await db.category.findMany({ where: { isActive: true }, orderBy: [{ type: 'asc' }, { name: 'asc' }], select: { id: true, name: true, type: true } })
+    ? (
+        await db.category.findMany({ where: { isActive: true }, select: { id: true, name: true, nameEn: true, type: true } })
+      )
+        .map((c) => ({ id: c.id, type: c.type, name: categoryLabel(c, f.locale) }))
+        .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, f.locale))
     : []
   const editing = editId ? a.operations.find((o) => o.id === editId) : undefined
   const typeTone = { INCOME: 'green', EXPENSE: 'slate', INVESTMENT: 'indigo' } as const
@@ -576,10 +608,13 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
                       </td>
                       {isOwner && (
                         <td className="text-right whitespace-nowrap">
-                          <a href={`/projects/${p.id}?tab=operations&edit=${o.id}`} className="link mr-2 text-xs">
-                            {t('common.edit')}
-                          </a>
-                          <DeleteOperationButton projectId={p.id} operationId={o.id} />
+                          <div className="inline-flex items-center gap-1.5">
+                            <a href={`/projects/${p.id}?tab=operations&edit=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
+                              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path d="M13.59 3.59a2 2 0 0 1 2.82 2.82l-8.5 8.5a2 2 0 0 1-.9.52l-3 .82a.5.5 0 0 1-.62-.61l.82-3a2 2 0 0 1 .52-.9l8.86-8.15Z" /></svg>
+                              {t('common.edit')}
+                            </a>
+                            <DeleteOperationButton projectId={p.id} operationId={o.id} />
+                          </div>
                         </td>
                       )}
                     </tr>

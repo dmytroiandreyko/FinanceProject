@@ -93,7 +93,7 @@ export async function AdminCategoriesPage() {
   const { t } = fmt()
   const categories = await db.category.findMany({
     orderBy: [{ type: 'asc' }, { name: 'asc' }],
-    select: { id: true, name: true, type: true, isActive: true, _count: { select: { operations: true } } },
+    select: { id: true, name: true, nameEn: true, type: true, isActive: true, _count: { select: { operations: true } } },
   })
   const groups = (['INCOME', 'EXPENSE', 'INVESTMENT'] as const).map((type) => [type, categories.filter((c) => c.type === type)] as const)
   return (
@@ -103,6 +103,7 @@ export async function AdminCategoriesPage() {
         <Card title={t('admin.newCategory')}>
           <ActionForm action={createCategoryAction} submitLabel={t('admin.add')}>
             <Field name="name" label={t('admin.categoryName')} required />
+            <Field name="nameEn" label={t('admin.categoryNameEn')} hint={t('admin.categoryNameEnHint')} />
             <Field
               name="type"
               label={t('admin.categoryType')}
@@ -117,7 +118,7 @@ export async function AdminCategoriesPage() {
                 {list.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
                     <div className={c.isActive ? '' : 'text-slate-400 line-through dark:text-slate-500'}>
-                      <CategoryName id={c.id} name={c.name} />
+                      <CategoryName id={c.id} name={c.name} nameEn={c.nameEn} />
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-slate-400 dark:text-slate-500">{t('admin.usages', { n: c._count.operations })}</span>

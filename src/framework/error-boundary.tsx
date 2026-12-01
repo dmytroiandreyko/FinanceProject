@@ -23,7 +23,7 @@ class ErrorBoundary extends React.Component<{ children?: React.ReactNode }> {
     const t = translator(locale)
     return (
       <html lang={locale} data-theme={theme}>
-        <body className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-200">
+        <body className="flex min-h-screen flex-col items-center justify-center gap-4 bg-page font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-200">
           <h1 className="text-xl font-semibold">{t('common.unexpected')}</h1>
           {import.meta.env.DEV && <pre className="max-w-xl text-sm whitespace-pre-wrap text-red-700 dark:text-red-400">{error.message}</pre>}
           <button

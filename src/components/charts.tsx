@@ -5,6 +5,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   Legend,
   Line,
   LineChart,
@@ -24,7 +25,7 @@ import { useI18n } from './i18n.tsx'
  * Колір закріплений за сутністю, а не за порядком появи.
  */
 const PALETTE = {
-  light: { income: '#257de0', expense: '#f47230', investment: '#00b894', grid: '#e2e8f0', axis: '#64748b', zero: '#94a3b8', cursor: '#f1f5f9' },
+  light: { income: '#257de0', expense: '#f47230', investment: '#00b894', grid: '#dde3ea', axis: '#64748b', zero: '#94a3b8', cursor: '#e6eaf0' },
   dark: { income: '#338ced', expense: '#e76624', investment: '#00a888', grid: '#1e293b', axis: '#94a3b8', zero: '#475569', cursor: '#1e293b' },
 }
 
@@ -82,7 +83,7 @@ function TooltipBox({
   const { nf } = useNumberFormats()
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+    <div className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
       <div className="mb-1 font-medium text-slate-900 dark:text-slate-100">{label}</div>
       {payload.map((p) => (
         <div key={p.name} className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
@@ -174,5 +175,118 @@ export function CategoryChart({
         <Bar dataKey="total" name={t('common.amount')} fill={C[kind]} radius={[0, 4, 4, 0]} maxBarSize={20} />
       </BarChart>
     </ResponsiveContainer>
+  )
+}
+
+// ---------------------------------------------------------------- аналіз ризиків
+
+export type TornadoRow = { name: string; npvLow: number; npvHigh: number }
+
+/**
+ * Tornado-діаграма: для кожного чинника — відхилення NPV від базового значення,
+ * якщо чинник зменшився (−Δ) чи збільшився (+Δ). Вісь підписана абсолютним NPV.
+ */
+export function TornadoChart({ rows, baseNpv, delta, currency }: { rows: TornadoRow[]; baseNpv: number; delta: number; currency: string }) {
+  const C = usePalette()
+  const { t } = useI18n()
+  const { compact, nf } = useNumberFormats()
+  const tick = { fill: C.axis, fontSize: 12 }
+  const lowName = `${t('risk.sens.decrease')} ${delta} %`
+  const highName = `${t('risk.sens.increase')} ${delta} %`
+  const data = rows.map((r) => ({ ...r, low: r.npvLow - baseNpv, high: r.npvHigh - baseNpv }))
+  return (
+    <ResponsiveContainer width="100%" height={rows.length * 52 + 70}>
+      <BarChart data={data} layout="vertical" stackOffset="sign" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+        <CartesianGrid horizontal={false} stroke={C.grid} />
+        <XAxis type="number" tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(baseNpv + v)} />
+        <YAxis type="category" dataKey="name" tick={tick} tickLine={false} axisLine={false} width={150} />
+        <ReferenceLine x={0} stroke={C.zero} strokeDasharray="4 4" />
+        <Tooltip
+          cursor={{ fill: C.cursor }}
+          content={({ active, payload }) => {
+            const row = payload?.[0]?.payload as (typeof data)[number] | undefined
+            if (!active || !row) return null
+            return (
+              <div className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                <div className="mb-1 font-medium text-slate-900 dark:text-slate-100">{row.name}</div>
+                {[
+                  [lowName, row.npvLow, C.expense],
+                  [highName, row.npvHigh, C.income],
+                ].map(([name, v, color]) => (
+                  <div key={name as string} className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                    <span className="inline-block h-2 w-2 rounded-full" style={{ background: color as string }} />
+                    <span>{name}: NPV</span>
+                    <span className="ml-auto pl-3 font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                      {nf.format(v as number)} {currency}
+                    </span>
+                  </div>
+                ))}
+                <div className="mt-1 text-slate-500 dark:text-slate-400">
+                  {t('risk.sens.baseNpv')}: {nf.format(baseNpv)} {currency}
+                </div>
+              </div>
+            )
+          }}
+        />
+        <Legend formatter={legendFmt} iconType="circle" iconSize={8} />
+        <Bar dataKey="low" name={lowName} stackId="npv" fill={C.expense} radius={4} maxBarSize={22} />
+        <Bar dataKey="high" name={highName} stackId="npv" fill={C.income} radius={4} maxBarSize={22} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Гістограма розподілу NPV за результатами моделювання Монте-Карло */
+export function NpvHistogram({ bins, total, currency }: { bins: { x0: number; x1: number; count: number }[]; total: number; currency: string }) {
+  const C = usePalette()
+  const { t } = useI18n()
+  const { compact, nf } = useNumberFormats()
+  const tick = { fill: C.axis, fontSize: 12 }
+  const data = bins.map((b) => ({ ...b, label: compact.format((b.x0 + b.x1) / 2), negative: b.x1 <= 0 }))
+  const color = (neg: boolean) => (neg ? C.expense : C.income)
+  return (
+    <>
+      <ResponsiveContainer width="100%" height={280}>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }} barCategoryGap={2}>
+          <CartesianGrid vertical={false} stroke={C.grid} />
+          <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: C.grid }} minTickGap={24} />
+          <YAxis tick={tick} tickLine={false} axisLine={false} width={48} allowDecimals={false} />
+          <Tooltip
+            cursor={{ fill: C.cursor }}
+            content={({ active, payload }) => {
+              const b = payload?.[0]?.payload as (typeof data)[number] | undefined
+              if (!active || !b) return null
+              return (
+                <div className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                  <div className="mb-1 font-medium text-slate-900 dark:text-slate-100">
+                    NPV {nf.format(b.x0)} … {nf.format(b.x1)} {currency}
+                  </div>
+                  <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                    <span className="inline-block h-2 w-2 rounded-full" style={{ background: color(b.negative) }} />
+                    {t('risk.mc.binCount', { n: b.count, share: ((b.count / total) * 100).toFixed(1) })}
+                  </div>
+                </div>
+              )
+            }}
+          />
+          <Bar dataKey="count" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+            {data.map((b, i) => (
+              <Cell key={i} fill={color(b.negative)} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+      <div className="mt-2 flex flex-wrap justify-center gap-4 text-xs text-slate-700 dark:text-slate-300">
+        {[
+          [true, t('risk.mc.legendNeg')],
+          [false, t('risk.mc.legendPos')],
+        ].map(([neg, label]) => (
+          <span key={String(neg)} className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2 w-2 rounded-full" style={{ background: color(neg as boolean) }} />
+            {label}
+          </span>
+        ))}
+      </div>
+    </>
   )
 }

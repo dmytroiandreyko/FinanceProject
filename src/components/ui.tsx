@@ -93,7 +93,7 @@ export function Badge({ children, tone = 'slate' }: { children: React.ReactNode;
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-12 text-center">
+    <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-surface dark:bg-slate-900 px-6 py-12 text-center">
       <p className="font-medium text-slate-800 dark:text-slate-200">{title}</p>
       {children && <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">{children}</div>}
     </div>

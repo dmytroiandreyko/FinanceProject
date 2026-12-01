@@ -10,26 +10,26 @@ function hash(password: string) {
   return `scrypt$${salt.toString('base64')}$${scryptSync(password, salt, 64).toString('base64')}`
 }
 
-const CATEGORIES: [string, OperationType][] = [
-  ['Виручка від продажу', 'INCOME'],
-  ['Послуги', 'INCOME'],
-  ['Підписки', 'INCOME'],
-  ['Інші доходи', 'INCOME'],
-  ['Заробітна плата', 'EXPENSE'],
-  ['Оренда', 'EXPENSE'],
-  ['Маркетинг', 'EXPENSE'],
-  ['Сировина та матеріали', 'EXPENSE'],
-  ['Комунальні послуги', 'EXPENSE'],
-  ['Податки', 'EXPENSE'],
-  ['Інші витрати', 'EXPENSE'],
-  ['Обладнання', 'INVESTMENT'],
-  ['Ремонт приміщення', 'INVESTMENT'],
-  ['Програмне забезпечення', 'INVESTMENT'],
+const CATEGORIES: [string, string, OperationType][] = [
+  ['Виручка від продажу', 'Sales revenue', 'INCOME'],
+  ['Послуги', 'Services', 'INCOME'],
+  ['Підписки', 'Subscriptions', 'INCOME'],
+  ['Інші доходи', 'Other income', 'INCOME'],
+  ['Заробітна плата', 'Salaries', 'EXPENSE'],
+  ['Оренда', 'Rent', 'EXPENSE'],
+  ['Маркетинг', 'Marketing', 'EXPENSE'],
+  ['Сировина та матеріали', 'Raw materials & supplies', 'EXPENSE'],
+  ['Комунальні послуги', 'Utilities', 'EXPENSE'],
+  ['Податки', 'Taxes', 'EXPENSE'],
+  ['Інші витрати', 'Other expenses', 'EXPENSE'],
+  ['Обладнання', 'Equipment', 'INVESTMENT'],
+  ['Ремонт приміщення', 'Premises renovation', 'INVESTMENT'],
+  ['Програмне забезпечення', 'Software', 'INVESTMENT'],
 ]
 
 async function main() {
-  for (const [name, type] of CATEGORIES) {
-    await db.category.upsert({ where: { name_type: { name, type } }, create: { name, type }, update: {} })
+  for (const [name, nameEn, type] of CATEGORIES) {
+    await db.category.upsert({ where: { name_type: { name, type } }, create: { name, nameEn, type }, update: { nameEn } })
   }
   const cat = Object.fromEntries((await db.category.findMany()).map((c) => [c.name, c.id]))
 
