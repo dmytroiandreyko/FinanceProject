@@ -1,30 +1,8 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { logoutAction } from '../actions/auth.ts'
 import { renameCategoryAction, setUserRoleAction } from '../actions/admin.ts'
 import { useI18n } from './i18n.tsx'
-import { navigate } from './navigate.ts'
-
-export function LogoutButton() {
-  const { t } = useI18n()
-  const [pending, start] = useTransition()
-  return (
-    <button
-      type="button"
-      className="rounded-md px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          const r = await logoutAction()
-          navigate(r.redirect)
-        })
-      }
-    >
-      {t('nav.logout')}
-    </button>
-  )
-}
 
 export function RoleSelect({ userId, role, disabled }: { userId: string; role: string; disabled?: boolean }) {
   const { t } = useI18n()
@@ -54,16 +32,19 @@ export function RoleSelect({ userId, role, disabled }: { userId: string; role: s
   )
 }
 
-export function CategoryName({ id, name }: { id: string; name: string }) {
+export function CategoryName({ id, name, nameEn }: { id: string; name: string; nameEn: string }) {
   const { t } = useI18n()
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(name)
+  const [valueEn, setValueEn] = useState(nameEn)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   if (!editing)
     return (
       <button type="button" className="text-left hover:text-indigo-700 dark:hover:text-indigo-300" title={t('admin.rename')} onClick={() => setEditing(true)}>
-        {name} <span className="text-xs text-slate-400 dark:text-slate-500">✎</span>
+        {name}
+        <span className="text-slate-400 dark:text-slate-500"> / {nameEn || t('admin.noEnglish')}</span>{' '}
+        <span className="text-xs text-slate-400 dark:text-slate-500">✎</span>
       </button>
     )
   return (
@@ -72,13 +53,14 @@ export function CategoryName({ id, name }: { id: string; name: string }) {
       onSubmit={(e) => {
         e.preventDefault()
         start(async () => {
-          const r = await renameCategoryAction(id, value)
+          const r = await renameCategoryAction(id, value, valueEn)
           if (r.ok) setEditing(false)
           else setError(r.error)
         })
       }}
     >
-      <input aria-label={t('admin.categoryName')} className="input py-1 text-sm" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+      <input aria-label={t('admin.categoryName')} placeholder={t('admin.categoryName')} className="input w-auto py-1 text-sm" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+      <input aria-label={t('admin.categoryNameEn')} placeholder={t('admin.categoryNameEn')} className="input w-auto py-1 text-sm" value={valueEn} onChange={(e) => setValueEn(e.target.value)} />
       <button className="btn-primary px-3 py-1 text-sm" disabled={pending}>
         {t('common.save')}
       </button>

@@ -62,7 +62,7 @@ export async function buildPdf(a: ProjectAnalytics): Promise<Buffer> {
     defaultStyle: { font: 'Roboto', fontSize: 9 },
     info: { title: t('report.title', { name: p.name }) },
     footer: (page: number, count: number) => ({
-      text: `FinProject · ${f.date(new Date())} · ${t('report.page', { page, count })}`,
+      text: `Forecasta · ${f.date(new Date())} · ${t('report.page', { page, count })}`,
       alignment: 'center',
       fontSize: 8,
       color: '#64748b',
@@ -140,7 +140,7 @@ export async function buildXlsx(a: ProjectAnalytics): Promise<Buffer> {
   const t = f.t
   const p = a.project
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'FinProject'
+  wb.creator = 'Forecasta'
   wb.created = new Date()
   const header = (ws: ExcelJS.Worksheet) => {
     const row = ws.getRow(1)

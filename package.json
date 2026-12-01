@@ -1,5 +1,5 @@
 {
-  "name": "finproject-analyzer",
+  "name": "forecasta",
   "version": "1.0.0",
   "description": "Вебзастосунок для фінансового аналізу та оцінювання ефективності бізнес-проєктів",
   "scripts": {

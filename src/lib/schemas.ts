@@ -75,6 +75,7 @@ export const shareSchema = z.object({ projectId: id, email })
 
 export const categorySchema = z.object({
   name: trimmed(80).min(2, 'v.nameShort'),
+  nameEn: trimmed(80).default(''),
   type: operationTypeSchema,
 })
 

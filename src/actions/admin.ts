@@ -39,7 +39,7 @@ export async function setUserBlockedAction(userId: unknown, blocked: unknown) {
 
 export const createCategoryAction = formAction(categorySchema, async (data) => {
   requireUser('ADMIN')
-  const exists = await db.category.findUnique({ where: { name_type: data } })
+  const exists = await db.category.findUnique({ where: { name_type: { name: data.name, type: data.type } } })
   if (exists) throw new UserError(t('err.categoryExists'))
   const c = await db.category.create({ data })
   await audit('ADMIN_CATEGORY_CREATE', { entity: 'Category', entityId: c.id, details: data })
@@ -57,16 +57,17 @@ export async function toggleCategoryAction(categoryId: unknown) {
   })
 }
 
-export async function renameCategoryAction(categoryId: unknown, name: unknown) {
+export async function renameCategoryAction(categoryId: unknown, name: unknown, nameEn: unknown) {
   return guard(async () => {
     requireUser('ADMIN')
     const id = idSchema.parse(categoryId)
     const parsed = categorySchema.shape.name.parse(name)
+    const parsedEn = categorySchema.shape.nameEn.parse(nameEn)
     const c = await db.category.findUniqueOrThrow({ where: { id } })
     const dup = await db.category.findFirst({ where: { name: parsed, type: c.type, NOT: { id } } })
     if (dup) throw new UserError(t('err.categoryExists'))
-    await db.category.update({ where: { id }, data: { name: parsed } })
-    await audit('ADMIN_CATEGORY_UPDATE', { entity: 'Category', entityId: id, details: { name: parsed } })
+    await db.category.update({ where: { id }, data: { name: parsed, nameEn: parsedEn } })
+    await audit('ADMIN_CATEGORY_UPDATE', { entity: 'Category', entityId: id, details: { name: parsed, nameEn: parsedEn } })
     return null
   })
 }

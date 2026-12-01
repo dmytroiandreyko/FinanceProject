@@ -16,7 +16,7 @@ function getTransporter() {
 }
 
 export function appUrl(path = ''): string {
-  return (process.env.APP_URL || 'http://localhost:5173').replace(/\/$/, '') + path
+  return (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '') + path
 }
 
 const escapeHtml = (s: string) =>
@@ -24,7 +24,7 @@ const escapeHtml = (s: string) =>
 
 async function send(to: string, subject: string, text: string, link: string, button: string) {
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px">
-    <h2 style="color:#0f172a">FinProject</h2>
+    <h2 style="color:#0f172a">Forecasta</h2>
     <p>${escapeHtml(text)}</p>
     <p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#fff;border-radius:8px;text-decoration:none">${escapeHtml(button)}</a></p>
     <p style="color:#64748b;font-size:12px">${escapeHtml(t('mail.fallback'))} ${link}</p>

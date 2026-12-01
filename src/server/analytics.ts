@@ -1,4 +1,5 @@
 import 'server-only'
+import { categoryLabel } from '../lib/category.ts'
 import { analyze, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
@@ -40,14 +41,15 @@ export async function loadProjectAnalytics(projectId: string): Promise<ProjectAn
     },
   })
   const discountRate = Number(project.discountRate)
+  const locale = ctx().locale
   const summary = analyze(
     project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) })),
-    { start: project.startDate, periodicity: project.periodicity, annualDiscountRate: discountRate, locale: ctx().locale },
+    { start: project.startDate, periodicity: project.periodicity, annualDiscountRate: discountRate, locale },
   )
 
   const cats = new Map<string, { name: string; type: OperationKind; total: number }>()
   for (const o of project.operations) {
-    const c = cats.get(o.categoryId) ?? { name: o.category.name, type: o.type, total: 0 }
+    const c = cats.get(o.categoryId) ?? { name: categoryLabel(o.category, locale), type: o.type, total: 0 }
     c.total += Number(o.amountBase)
     cats.set(o.categoryId, c)
   }
@@ -71,7 +73,7 @@ export async function loadProjectAnalytics(projectId: string): Promise<ProjectAn
       id: o.id,
       date: o.date.toISOString().slice(0, 10),
       type: o.type,
-      category: o.category.name,
+      category: categoryLabel(o.category, locale),
       categoryId: o.categoryId,
       amount: Number(o.amount),
       currency: o.currency,

@@ -87,6 +87,8 @@ model AuthToken {
 model Category {
   id         String        @id @default(cuid())
   name       String
+  // назва англійською (порожня — показується українська)
+  nameEn     String        @default("")
   type       OperationType
   isActive   Boolean       @default(true)
   createdAt  DateTime      @default(now())

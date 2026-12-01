@@ -16,7 +16,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  server: { port: 5173 },
+  // порт 3000; якщо зайнятий — Vite автоматично візьме наступний вільний (3001, …)
+  server: { port: 3000, strictPort: false },
+  preview: { port: 3000, strictPort: false },
   environments: {
     rsc: {
       resolve: {

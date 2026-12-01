@@ -41,7 +41,7 @@ export function ActionForm({
         {state?.error && <Alert tone="error">{state.error}</Alert>}
         {state?.ok && state.message && <Alert tone="success">{state.message}</Alert>}
         {children}
-        <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
+        <button type="submit" disabled={pending} className="btn-primary w-full">
           {pending ? t('common.wait') : submitLabel}
         </button>
       </form>
@@ -132,7 +132,13 @@ type GuardResult = { ok: true; data: unknown } | { ok: false; error: string }
 export function DeleteOperationButton({ projectId, operationId }: { projectId: string; operationId: string }) {
   const { t } = useI18n()
   return (
-    <ActionButton action={() => deleteOperationAction(projectId, operationId)} confirm={t('common.confirmDelete')} className="text-xs text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400">
+    <ActionButton
+      action={() => deleteOperationAction(projectId, operationId)}
+      confirm={t('common.confirmDelete')}
+      className="btn-secondary px-2 py-1 text-xs text-red-700 hover:border-red-300 hover:bg-red-50 dark:text-red-400 dark:hover:border-red-500/50 dark:hover:bg-red-500/10"
+      armedClassName="btn-danger px-2 py-1 text-xs"
+    >
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.44c-.8.08-1.59.18-2.38.3a.75.75 0 1 0 .23 1.49l.15-.03.84 10.5A2.75 2.75 0 0 0 7.58 19h4.84a2.75 2.75 0 0 0 2.74-2.55l.84-10.5.15.03a.75.75 0 0 0 .23-1.49c-.79-.12-1.58-.22-2.38-.3v-.44A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.67.03 2.5.08v-.33c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.33C8.33 4.03 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z" clipRule="evenodd" /></svg>
       {t('common.delete')}
     </ActionButton>
   )
@@ -147,11 +153,13 @@ export function ActionButton({
   children,
   confirm,
   className = 'btn-secondary',
+  armedClassName = 'btn-danger',
 }: {
   action: () => Promise<GuardResult>
   children: React.ReactNode
   confirm?: string
   className?: string
+  armedClassName?: string
 }) {
   const [pending, start] = useTransition()
   const [armed, setArmed] = useState(false)
@@ -168,7 +176,7 @@ export function ActionButton({
       <button
         type="button"
         disabled={pending}
-        className={armed ? 'btn-danger' : className}
+        className={armed ? armedClassName : className}
         onClick={() => {
           if (confirm && !armed) return setArmed(true)
           setArmed(false)

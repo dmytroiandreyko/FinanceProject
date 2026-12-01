@@ -69,7 +69,18 @@ export const loginAction = formAction(loginSchema, async (data) => {
     throw new UserError(t('err.badCredentials'))
   }
   if (user.isBlocked) throw new UserError(t('err.blocked'))
-  if (!user.emailVerified) throw new UserError(t('err.notVerified'))
+  if (!user.emailVerified) {
+    // пароль правильний, але email не підтверджено — надсилаємо лист повторно
+    // (не частіше ніж раз на 2 хвилини, щоб не засипати скриньку)
+    const recent = await db.authToken.findFirst({
+      where: { userId: user.id, type: 'EMAIL_VERIFY', createdAt: { gt: new Date(Date.now() - 2 * 60_000) } },
+    })
+    if (recent) throw new UserError(t('err.notVerified'))
+    const token = await issueToken(user.id, 'EMAIL_VERIFY', 24 * 3600_000)
+    await mail.verifyEmail(user.email, token)
+    await audit('AUTH_VERIFY_RESENT', { userId: user.id })
+    throw new UserError(t('err.notVerifiedResent', { email: user.email }))
+  }
 
   clearFailures(key)
   await createSession({ id: user.id, email: user.email, name: user.name, role: user.role })
