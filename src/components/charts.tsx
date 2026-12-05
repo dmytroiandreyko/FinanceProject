@@ -19,14 +19,15 @@ import { intlLocale } from '../i18n/index.ts'
 import { useI18n } from './i18n.tsx'
 
 /**
- * Палітра: перші три слоти валідованої категоріальної палітри
- * (проходять перевірку на розрізнення при дальтонізмі для всіх пар).
- * Для темної теми — темні кроки тих самих відтінків, а не інверсія.
+ * Палітра під теплу «паперову» тему: синій — доходи, теракотовий — витрати,
+ * бірюзовий — інвестиції. Перевірено валідатором палітр для обох тем
+ * (смуга яскравості, насиченість, розрізнення при дальтонізмі, контраст із фоном).
+ * Для темної теми — окремі кроки тих самих відтінків, а не інверсія.
  * Колір закріплений за сутністю, а не за порядком появи.
  */
 const PALETTE = {
-  light: { income: '#257de0', expense: '#f47230', investment: '#00b894', grid: '#dde3ea', axis: '#64748b', zero: '#94a3b8', cursor: '#e6eaf0' },
-  dark: { income: '#338ced', expense: '#e76624', investment: '#00a888', grid: '#1e293b', axis: '#94a3b8', zero: '#475569', cursor: '#1e293b' },
+  light: { income: '#2b6cb0', expense: '#d9622b', investment: '#14967a', grid: '#e2ded4', axis: '#7a756a', zero: '#a29c8f', cursor: '#efece5' },
+  dark: { income: '#4189d2', expense: '#db6c35', investment: '#1aa586', grid: '#2e2c28', axis: '#a29c8f', zero: '#5c5850', cursor: '#2e2c28' },
 }
 
 function subscribeTheme(cb: () => void) {
@@ -126,7 +127,7 @@ export function PaybackChart({ periods, currency }: { periods: Period[]; currenc
   const { t } = useI18n()
   const { compact } = useNumberFormats()
   const tick = { fill: C.axis, fontSize: 12 }
-  const dot = { r: 4, strokeWidth: 2, stroke: C === PALETTE.dark ? '#0f172a' : '#fff' }
+  const dot = { r: 4, strokeWidth: 2, stroke: C === PALETTE.dark ? '#201f1c' : '#f7f5f0' }
   return (
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={periods} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>

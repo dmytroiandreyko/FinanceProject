@@ -21,6 +21,7 @@ const isoDate = z
   .refine((d) => !Number.isNaN(d.getTime()) && d.getUTCFullYear() >= 1990 && d.getUTCFullYear() <= 2100, 'v.date')
 
 export const currencySchema = z.enum(['UAH', 'USD', 'EUR'])
+export const periodicitySchema = z.enum(['MONTH', 'QUARTER', 'YEAR'])
 export const operationTypeSchema = z.enum(['INCOME', 'EXPENSE', 'INVESTMENT'])
 
 export const registerSchema = z
@@ -53,7 +54,7 @@ export const projectSchema = z.object({
   description: trimmed(2000).default(''),
   currency: currencySchema,
   discountRate: z.coerce.number({ message: 'v.number' }).min(0, 'v.rateNegative').max(200, 'v.rateTooBig'),
-  periodicity: z.enum(['MONTH', 'QUARTER', 'YEAR']),
+  periodicity: periodicitySchema.optional(),
   startDate: isoDate,
 })
 
@@ -69,6 +70,11 @@ export const operationSchema = z.object({
   currency: currencySchema,
   date: isoDate,
   description: trimmed(500).default(''),
+  /** Повторення: одна дія створює серію операцій до дати repeatUntil включно */
+  /** Назва нової категорії, якщо вибрано «Своя категорія…» */
+  newCategory: trimmed(80).default(''),
+  repeat: z.enum(['NONE', 'MONTH', 'QUARTER', 'YEAR']).default('NONE'),
+  repeatUntil: z.preprocess((v) => (v === '' ? undefined : v), isoDate.optional()),
 })
 
 export const shareSchema = z.object({ projectId: id, email })

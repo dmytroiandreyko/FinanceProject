@@ -29,9 +29,11 @@ const CATEGORIES: [string, string, OperationType][] = [
 
 async function main() {
   for (const [name, nameEn, type] of CATEGORIES) {
-    await db.category.upsert({ where: { name_type: { name, type } }, create: { name, nameEn, type }, update: { nameEn } })
+    const found = await db.category.findFirst({ where: { name, type, ownerId: null } })
+    if (found) await db.category.update({ where: { id: found.id }, data: { nameEn } })
+    else await db.category.create({ data: { name, nameEn, type } })
   }
-  const cat = Object.fromEntries((await db.category.findMany()).map((c) => [c.name, c.id]))
+  const cat = Object.fromEntries((await db.category.findMany({ where: { ownerId: null } })).map((c) => [c.name, c.id]))
 
   const mkUser = (email: string, name: string, password: string, role: 'USER' | 'ANALYST' | 'ADMIN') =>
     db.user.upsert({

@@ -92,6 +92,7 @@ export async function AdminUsersPage({ user, url }: { user: SessionUser; url: UR
 export async function AdminCategoriesPage() {
   const { t } = fmt()
   const categories = await db.category.findMany({
+    where: { ownerId: null },
     orderBy: [{ type: 'asc' }, { name: 'asc' }],
     select: { id: true, name: true, nameEn: true, type: true, isActive: true, _count: { select: { operations: true } } },
   })

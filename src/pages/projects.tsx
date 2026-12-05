@@ -1,12 +1,14 @@
 import { createProjectAction, deleteProjectAction, updateProjectAction } from '../actions/projects.ts'
 import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../actions/sharing.ts'
 import { CashFlowChart, CategoryChart, PaybackChart } from '../components/charts.tsx'
-import { ActionButton, ActionForm, DeleteOperationButton, Field } from '../components/form.tsx'
+import { ActionButton, ActionForm, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
 import { RiskPanel } from '../components/risk.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
 import type { DictKey } from '../i18n/index.ts'
-import { categoryLabel } from '../lib/category.ts'
+import { categoryLabel, visibleCategoriesWhere } from '../lib/category.ts'
+import type { Periodicity } from '../lib/finance.ts'
+import { periodicitySchema } from '../lib/schemas.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
 import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics.ts'
 import type { SessionUser } from '../server/context.ts'
@@ -28,39 +30,38 @@ async function loadProjectCards(user: SessionUser) {
   return Promise.all(projects.map((p) => loadProjectAnalytics(p.id)))
 }
 
-function ProjectCards({ items }: { items: ProjectAnalytics[] }) {
+function ProjectCards({ items, cols = 'md:grid-cols-2 xl:grid-cols-3' }: { items: ProjectAnalytics[]; cols?: string }) {
   const f = fmt()
   const { t } = f
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {items.map(({ project: p, summary: s }) => (
+    <div className={`grid gap-4 ${cols}`}>
+      {items.map(({ project: p, summary: s, operations }) => (
         <a
           key={p.id}
           href={`/projects/${p.id}`}
-          className="card block p-5 transition hover:border-indigo-300 hover:shadow-md dark:hover:border-indigo-500/60"
+          className="card group flex flex-col p-5 transition hover:border-slate-500 dark:hover:border-slate-600"
         >
-          <div className="flex items-start justify-between gap-2">
-            <h3 className={`font-semibold ${heading}`}>{p.name}</h3>
-            <Badge tone={s.npv >= 0 ? 'green' : 'red'}>{s.npv >= 0 ? '▲ NPV ≥ 0' : '▼ NPV < 0'}</Badge>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className={`font-display text-lg leading-snug font-semibold ${heading} group-hover:underline group-hover:decoration-slate-400 group-hover:underline-offset-4`}>{p.name}</h3>
+            <Badge tone={s.npv >= 0 ? 'green' : 'red'}>{s.npv >= 0 ? t('projects.profitable') : t('projects.unprofitable')}</Badge>
           </div>
           {p.description && <p className={`mt-1 line-clamp-2 text-sm ${muted}`}>{p.description}</p>}
-          <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+          <div className="mt-5">
+            <div className={`text-xs ${muted}`}>NPV</div>
+            <div className={`font-display text-2xl font-semibold tabular-nums ${s.npv < 0 ? 'text-red-700 dark:text-red-400' : heading}`}>{f.money(s.npv, p.currency)}</div>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
             <div>
               <dt className={`text-xs ${muted}`}>{t('projects.profit')}</dt>
-              <dd className="font-medium tabular-nums">{f.money(s.profit, p.currency)}</dd>
-            </div>
-            <div>
-              <dt className={`text-xs ${muted}`}>NPV</dt>
-              <dd className="font-medium tabular-nums">{f.money(s.npv, p.currency)}</dd>
+              <dd className="tabular-nums">{f.money(s.profit, p.currency)}</dd>
             </div>
             <div>
               <dt className={`text-xs ${muted}`}>IRR</dt>
-              <dd className="font-medium tabular-nums">{f.pct(s.irr)}</dd>
+              <dd className="tabular-nums">{f.pct(s.irr)}</dd>
             </div>
           </dl>
-          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {f.plural(s.periods.length, 'period')},{' '}
-            {t('projects.analysis', { adverb: t(`periodicity.adverb.${p.periodicity}`) })}
+          <p className="mt-auto pt-4 text-xs text-slate-500 dark:text-slate-500">
+            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('projects.ops', { n: operations.length })}
           </p>
         </a>
       ))}
@@ -105,7 +106,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
         />
         <Stat label={t('dash.operations')} value={String(totalOps)} />
         <div className="card p-4">
-          <div className={`text-xs font-medium tracking-wide uppercase ${muted}`}>{t('dash.rates')}</div>
+          <div className={`text-sm ${muted}`}>{t('dash.rates')}</div>
           {rates ? (
             <ul className="mt-1 grid grid-cols-2 gap-x-3 text-sm tabular-nums">
               {rates.map((r) => (
@@ -124,7 +125,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
         <div className="lg:col-span-2">
           <h2 className={`mb-3 text-sm font-semibold ${heading}`}>{t('nav.projects')}</h2>
           {items.length ? (
-            <ProjectCards items={items.slice(0, 6)} />
+            <ProjectCards items={items.slice(0, 6)} cols="sm:grid-cols-2" />
           ) : (
             <Empty title={t('dash.noProjects')}>
               <a href="/projects/new" className="link">
@@ -143,7 +144,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
                 <li key={o.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <a
-                      href={`/projects/${o.project.id}?tab=operations`}
+                      href={`/projects/${o.project.id}?tab=${o.type === 'INVESTMENT' ? 'investments' : 'operations'}`}
                       className="block truncate font-medium text-slate-800 hover:text-indigo-700 dark:text-slate-200 dark:hover:text-indigo-300"
                     >
                       {categoryLabel(o.category, f.locale)}
@@ -227,12 +228,6 @@ function ProjectFields({ p, suggestedRate }: { p?: ProjectAnalytics['project']; 
         hint={t(suggestedRate.source === 'nbu' ? 'pform.rateNbu' : 'pform.rateDefault', { rate: f.num(suggestedRate.value) })}
         required
       />
-      <Field
-        name="periodicity"
-        label={t('pform.periodicity')}
-        defaultValue={p?.periodicity ?? 'MONTH'}
-        options={(['MONTH', 'QUARTER', 'YEAR'] as const).map((v) => ({ value: v, label: t(`periodicity.${v}`) }))}
-      />
     </div>
   )
 }
@@ -291,8 +286,9 @@ export async function ProjectEditPage({ id }: { id: string }) {
 
 const TABS = [
   ['overview', 'tab.overview'],
-  ['risk', 'tab.risk'],
+  ['investments', 'tab.investments'],
   ['operations', 'tab.operations'],
+  ['risk', 'tab.risk'],
   ['access', 'tab.access'],
 ] as const
 
@@ -300,9 +296,11 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
   const f = fmt()
   const { t } = f
   const { isOwner } = await requireProjectAccess(id, 'read')
-  const a = await loadProjectAnalytics(id)
+  const period = periodicitySchema.safeParse(url.searchParams.get('period'))
+  const a = await loadProjectAnalytics(id, period.success ? period.data : undefined)
   const p = a.project
   const tab = TABS.find(([k]) => k === url.searchParams.get('tab'))?.[0] ?? 'overview'
+  const periodQuery = period.success ? `?period=${period.data}` : ''
   const visibleTabs = TABS.filter(([k]) => k !== 'access' || isOwner)
 
   return (
@@ -312,8 +310,7 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
         subtitle={
           <>
             {!isOwner && <>{t('project.owner', { name: p.ownerName })} · </>}
-            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('project.rate', { rate: f.num(p.discountRate) })} ·{' '}
-            {t('projects.analysis', { adverb: t(`periodicity.adverb.${p.periodicity}`) })}
+            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('project.rate', { rate: f.num(p.discountRate) })}
             {!isOwner && (
               <>
                 {' '}
@@ -324,11 +321,13 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
         }
         actions={
           <>
-            <a href={`/api/projects/${id}/report.pdf`} className="btn-secondary" download>
-              ⬇ PDF
+            <a href={`/api/projects/${id}/report.pdf${periodQuery}`} className="btn-secondary" download>
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.69L6.28 8.47a.75.75 0 0 0-1.06 1.06l4.25 4.25a.75.75 0 0 0 1.06 0l4.25-4.25a.75.75 0 1 0-1.06-1.06l-2.97 2.97V2.75Z" /><path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z" /></svg>
+              PDF
             </a>
-            <a href={`/api/projects/${id}/report.xlsx`} className="btn-secondary" download>
-              ⬇ XLSX
+            <a href={`/api/projects/${id}/report.xlsx${periodQuery}`} className="btn-secondary" download>
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.69L6.28 8.47a.75.75 0 0 0-1.06 1.06l4.25 4.25a.75.75 0 0 0 1.06 0l4.25-4.25a.75.75 0 1 0-1.06-1.06l-2.97 2.97V2.75Z" /><path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z" /></svg>
+              XLSX
             </a>
             {isOwner && (
               <a href={`/projects/${id}/edit`} className="btn-secondary">
@@ -340,27 +339,37 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       />
       {p.description && <p className="-mt-3 mb-6 max-w-3xl text-sm text-slate-600 dark:text-slate-400">{p.description}</p>}
 
-      <nav className="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800" aria-label={t('project.tabs')}>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-slate-300 dark:border-slate-800">
+      <nav className="flex gap-6" aria-label={t('project.tabs')}>
         {visibleTabs.map(([k, key]) => (
           <a
             key={k}
-            href={`/projects/${id}?tab=${k}`}
+            href={`/projects/${id}?tab=${k}${period.success ? `&period=${period.data}` : ''}`}
             aria-current={tab === k ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+            className={`-mb-px border-b-2 py-2.5 text-sm ${
               tab === k
-                ? 'border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                ? 'border-slate-900 font-medium text-slate-900 dark:border-slate-100 dark:text-slate-50'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
             {t(key)}
           </a>
         ))}
       </nav>
+      {(tab === 'overview' || tab === 'risk') && <PeriodSwitch projectId={id} tab={tab} current={p.periodicity} />}
+      </div>
 
       {tab === 'overview' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
-      {tab === 'operations' && (
-        <Operations a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} page={Math.max(1, Number(url.searchParams.get('page')) || 1)} />
+      {(tab === 'operations' || tab === 'investments') && (
+        <Operations
+          key={tab}
+          a={a}
+          kind={tab}
+          isOwner={isOwner}
+          editId={url.searchParams.get('edit')}
+          page={Math.max(1, Number(url.searchParams.get('page')) || 1)}
+        />
       )}
       {tab === 'access' && isOwner && <Access projectId={id} />}
     </>
@@ -374,13 +383,7 @@ function Overview({ a }: { a: ProjectAnalytics }) {
   const c = a.project.currency
   if (a.operations.length === 0) {
     return (
-      <Empty title={t('overview.empty')}>
-        {t('overview.emptyText')}{' '}
-        <a href={`/projects/${a.project.id}?tab=operations`} className="link">
-          {t('overview.emptyLink')}
-        </a>
-        .
-      </Empty>
+<NoData projectId={a.project.id} />
     )
   }
   const tone = (v: number | null, good: (x: number) => boolean) => (v === null ? 'neutral' : good(v) ? 'good' : 'bad')
@@ -391,8 +394,10 @@ function Overview({ a }: { a: ProjectAnalytics }) {
     ['INVESTMENT', 'investment'],
   ] as const
 
+  const noInvest = s.totalInvestment === 0
   return (
     <div className="space-y-6">
+      {noInvest && <NoInvestmentNotice projectId={a.project.id} />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={t('stat.income')} value={f.money(s.totalIncome, c)} info={t('stat.income.info')} />
         <Stat label={t('stat.expense')} value={f.money(s.totalExpense, c)} info={t('stat.expense.info')} />
@@ -438,9 +443,9 @@ function Overview({ a }: { a: ProjectAnalytics }) {
           />
           <Stat
             label="DPP"
-            value={f.years(s.dppYears)}
-            tone={s.dppYears === null ? 'bad' : 'good'}
-            hint={s.dppPeriods !== null ? f.plural(s.dppPeriods, a.project.periodicity) : t('stat.dpp.none')}
+            value={noInvest ? '—' : f.years(s.dppYears)}
+            tone={noInvest ? 'neutral' : s.dppYears === null ? 'bad' : 'good'}
+            hint={noInvest ? t('stat.pi.none') : s.dppPeriods !== null ? f.plural(s.dppPeriods, a.project.periodicity) : t('stat.dpp.none')}
             info={t('stat.dpp.info')}
           />
           <Stat
@@ -510,78 +515,169 @@ function Overview({ a }: { a: ProjectAnalytics }) {
 }
 
 function Risk({ a }: { a: ProjectAnalytics }) {
-  const { t } = fmt()
   const p = a.project
   if (a.operations.length === 0) {
     return (
-      <Empty title={t('overview.empty')}>
-        {t('overview.emptyText')}{' '}
-        <a href={`/projects/${p.id}?tab=operations`} className="link">
-          {t('overview.emptyLink')}
-        </a>
-        .
-      </Empty>
+<NoData projectId={p.id} />
     )
   }
   return (
-    <RiskPanel
+    <div className="space-y-6">
+      {a.summary.totalInvestment === 0 && <NoInvestmentNotice projectId={p.id} />}
+      <RiskPanel
       periods={a.summary.periods.map(({ income, expense, investment }) => ({ income, expense, investment }))}
       discountRate={p.discountRate}
       periodicity={p.periodicity}
       currency={p.currency}
-    />
+      />
+    </div>
+  )
+}
+
+/** Крок аналізу: на скільки частин ділити час для графіків, таблиці потоків і розрахунку показників */
+function PeriodSwitch({ projectId, tab, current }: { projectId: string; tab: string; current: Periodicity }) {
+  const { t } = fmt()
+  return (
+    <div className="mb-2 flex items-center gap-2 text-sm">
+      <span className={muted} title={t('period.info')}>
+        {t('period.label')}
+      </span>
+      <div className="inline-flex rounded-md border border-slate-300 p-0.5 dark:border-slate-700" role="group" aria-label={t('period.label')}>
+        {(['MONTH', 'QUARTER', 'YEAR'] as const).map((v) => (
+          <a
+            key={v}
+            href={`/projects/${projectId}?tab=${tab}&period=${v}`}
+            aria-current={v === current ? 'true' : undefined}
+            className={`rounded px-2.5 py-1 text-xs ${
+              v === current
+                ? 'bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900'
+                : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            {t(`period.${v}`)}
+          </a>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function NoData({ projectId }: { projectId: string }) {
+  const { t } = fmt()
+  return (
+    <Empty title={t('overview.empty')}>
+      {t('overview.emptyText')}{' '}
+      <a href={`/projects/${projectId}?tab=investments`} className="link">
+        {t('overview.emptyInvest')}
+      </a>{' '}
+      {t('overview.emptyAnd')}{' '}
+      <a href={`/projects/${projectId}?tab=operations`} className="link">
+        {t('overview.emptyOps')}
+      </a>
+      .
+    </Empty>
+  )
+}
+
+/** Без вкладених грошей окупність, PI та ROI не мають сенсу — підказуємо, де їх внести */
+function NoInvestmentNotice({ projectId }: { projectId: string }) {
+  const { t } = fmt()
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+      {t('invest.missing')}{' '}
+      <a href={`/projects/${projectId}?tab=investments`} className="font-medium underline underline-offset-2">
+        {t('invest.missingLink')}
+      </a>
+    </div>
   )
 }
 
 const OPS_PAGE = 50
 
-async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; page: number }) {
+async function Operations({
+  a,
+  kind,
+  isOwner,
+  editId,
+  page,
+}: {
+  a: ProjectAnalytics
+  kind: 'operations' | 'investments'
+  isOwner: boolean
+  editId: string | null
+  page: number
+}) {
   const f = fmt()
   const { t } = f
   const p = a.project
-  const pages = Math.max(1, Math.ceil(a.operations.length / OPS_PAGE))
+  const isInvest = kind === 'investments'
+  const types = isInvest ? (['INVESTMENT'] as const) : (['INCOME', 'EXPENSE'] as const)
+  const list = a.operations.filter((o) => (types as readonly string[]).includes(o.type))
+  const seriesSize = new Map<string, number>()
+  for (const o of list) if (o.seriesId) seriesSize.set(o.seriesId, (seriesSize.get(o.seriesId) ?? 0) + 1)
+  const pages = Math.max(1, Math.ceil(list.length / OPS_PAGE))
   const current = Math.min(page, pages)
-  const rows = a.operations.slice((current - 1) * OPS_PAGE, current * OPS_PAGE)
-  const pageHref = (n: number) => `/projects/${p.id}?tab=operations&page=${n}`
+  const rows = list.slice((current - 1) * OPS_PAGE, current * OPS_PAGE)
+  const base = `/projects/${p.id}?tab=${kind}`
+  const pageHref = (n: number) => `${base}&page=${n}`
   const categories = isOwner
     ? (
-        await db.category.findMany({ where: { isActive: true }, select: { id: true, name: true, nameEn: true, type: true } })
+        await db.category.findMany({
+          where: { isActive: true, ...visibleCategoriesWhere(p.ownerId) },
+          select: { id: true, name: true, nameEn: true, type: true },
+        })
       )
+        .filter((c) => (types as readonly string[]).includes(c.type))
         .map((c) => ({ id: c.id, type: c.type, name: categoryLabel(c, f.locale) }))
         .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, f.locale))
     : []
-  const editing = editId ? a.operations.find((o) => o.id === editId) : undefined
-  const typeTone = { INCOME: 'green', EXPENSE: 'slate', INVESTMENT: 'indigo' } as const
+  const editing = editId ? list.find((o) => o.id === editId) : undefined
+  const typeTone = { INCOME: 'income', EXPENSE: 'expense', INVESTMENT: 'investment' } as const
 
+  const s = a.summary
   return (
+    <div className="space-y-6">
+      {isInvest && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Stat label={t('invest.total')} value={f.money(s.totalInvestment, p.currency)} hint={t('invest.count', { n: list.length })} />
+          <Stat
+            label={t('invest.operating')}
+            value={f.money(s.profit, p.currency)}
+            tone={s.profit >= 0 ? 'good' : 'bad'}
+            hint={t('invest.operatingHint')}
+          />
+          <p className={`self-center text-sm leading-relaxed ${muted}`}>{t('invest.explain')}</p>
+        </div>
+      )}
+      {!isInvest && <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('ops.explain')}</p>}
     <div className="grid gap-6 lg:grid-cols-3">
       {isOwner && (
         <div className="lg:order-2">
           <Card
-            title={editing ? t('ops.editTitle') : t('ops.new')}
+            title={editing ? t(isInvest ? 'invest.editTitle' : 'ops.editTitle') : t(isInvest ? 'invest.new' : 'ops.new')}
             actions={
               editing && (
-                <a href={`/projects/${p.id}?tab=operations`} className="link text-xs">
+                <a href={base} className="link text-xs">
                   {t('common.cancel')}
                 </a>
               )
             }
           >
-            <OperationForm key={editing?.id ?? 'new'} projectId={p.id} projectCurrency={p.currency} categories={categories} operation={editing} />
+            <OperationForm key={editing?.id ?? 'new'} projectId={p.id} projectCurrency={p.currency} categories={categories} types={[...types]} operation={editing} />
           </Card>
         </div>
       )}
       <div className={isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}>
-        <Card title={t('ops.title', { n: a.operations.length })}>
-          {a.operations.length === 0 ? (
-            <p className={`text-sm ${muted}`}>{t('ops.none')}</p>
+        <Card title={t(isInvest ? 'invest.title' : 'ops.title', { n: list.length })}>
+          {list.length === 0 ? (
+            <p className={`text-sm ${muted}`}>{t(isInvest ? 'invest.none' : 'ops.none')}</p>
           ) : (
             <div className="-mx-5 -my-5 overflow-x-auto">
               <table className="table">
                 <thead>
                   <tr>
                     <th>{t('col.date')}</th>
-                    <th>{t('col.type')}</th>
+                    {!isInvest && <th>{t('col.type')}</th>}
                     <th>{t('col.category')}</th>
                     <th className="text-right">{t('col.amount')}</th>
                     <th className="text-right">{t('col.amountBase')}</th>
@@ -592,12 +688,19 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
                   {rows.map((o) => (
                     <tr key={o.id} className={o.id === editId ? 'bg-indigo-50 dark:bg-indigo-500/15' : undefined}>
                       <td className="whitespace-nowrap">{f.date(o.date)}</td>
-                      <td>
-                        <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
-                      </td>
+                      {!isInvest && (
+                        <td>
+                          <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
+                        </td>
+                      )}
                       <td>
                         <div>{o.category}</div>
                         {o.description && <div className={`text-xs ${muted}`}>{o.description}</div>}
+                        {o.seriesId && (
+                          <div className={`text-xs ${muted}`}>
+                            ↻ {t('ops.recurring', { n: seriesSize.get(o.seriesId) ?? 1 })}
+                          </div>
+                        )}
                       </td>
                       <td className="text-right whitespace-nowrap tabular-nums">{f.money(o.amount, o.currency)}</td>
                       <td className="text-right whitespace-nowrap tabular-nums">
@@ -609,11 +712,14 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
                       {isOwner && (
                         <td className="text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
-                            <a href={`/projects/${p.id}?tab=operations&edit=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
+                            <a href={`${base}&edit=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
                               <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path d="M13.59 3.59a2 2 0 0 1 2.82 2.82l-8.5 8.5a2 2 0 0 1-.9.52l-3 .82a.5.5 0 0 1-.62-.61l.82-3a2 2 0 0 1 .52-.9l8.86-8.15Z" /></svg>
                               {t('common.edit')}
                             </a>
                             <DeleteOperationButton projectId={p.id} operationId={o.id} />
+                            {o.seriesId && (seriesSize.get(o.seriesId) ?? 0) > 1 && (
+                              <DeleteSeriesButton projectId={p.id} seriesId={o.seriesId} count={seriesSize.get(o.seriesId) ?? 0} />
+                            )}
                           </div>
                         </td>
                       )}
@@ -640,6 +746,7 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
           </div>
         )}
       </div>
+    </div>
     </div>
   )
 }

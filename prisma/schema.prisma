@@ -56,6 +56,7 @@ model User {
   sharedProjects ProjectAccess[]
   operations     Operation[]     @relation("OperationAuthor")
   auditLogs      AuditLog[]
+  categories     Category[]      @relation("CategoryOwner")
 }
 
 model Session {
@@ -91,10 +92,14 @@ model Category {
   nameEn     String        @default("")
   type       OperationType
   isActive   Boolean       @default(true)
+  // null — загальна категорія (керує адміністратор); інакше — власна категорія користувача
+  ownerId    String?
   createdAt  DateTime      @default(now())
+  owner      User?         @relation("CategoryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   operations Operation[]
 
-  @@unique([name, type])
+  @@unique([name, type, ownerId])
+  @@index([ownerId])
 }
 
 model Project {
@@ -131,6 +136,8 @@ model Operation {
   amountBase   Decimal       @db.Decimal(18, 2)
   date         DateTime      @db.Date
   description  String        @default("")
+  // спільний ідентифікатор для регулярних операцій, створених однією дією
+  seriesId     String?
   createdById  String
   createdAt    DateTime      @default(now())
   project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -138,6 +145,7 @@ model Operation {
   createdBy    User          @relation("OperationAuthor", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@index([projectId, date])
+  @@index([seriesId])
 }
 
 model ProjectAccess {

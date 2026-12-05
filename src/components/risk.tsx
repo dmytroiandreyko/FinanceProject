@@ -67,7 +67,7 @@ function NumInput({
 
 function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-slate-300 p-0.5 dark:border-slate-700">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -75,9 +75,9 @@ function Segmented<T extends string | number>({ value, options, onChange, label 
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`rounded-md px-3 py-1 text-sm font-medium transition ${
+          className={`rounded-sm px-3 py-1 text-sm font-medium transition ${
             o.value === value
-              ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+              ? 'bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900'
               : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
         >
@@ -192,7 +192,10 @@ export function RiskPanel({
                 ))}
               </tr>
               <tr>
-                <td className="font-medium">NPV</td>
+                <td>
+                  <div className="font-medium">NPV</div>
+                  <div className={`max-w-64 text-xs leading-snug ${muted}`}>{t('home.m.NPV')}</div>
+                </td>
                 {scen.rows.map((r) => (
                   <td key={r.key} className={`text-right font-semibold ${npvTone(r.metrics.npv)}`}>
                     {f.money(r.metrics.npv, currency)}
@@ -200,7 +203,10 @@ export function RiskPanel({
                 ))}
               </tr>
               <tr>
-                <td>IRR</td>
+                <td>
+                  <div>IRR</div>
+                  <div className={`max-w-64 text-xs leading-snug ${muted}`}>{t('home.m.IRR')}</div>
+                </td>
                 {scen.rows.map((r) => (
                   <td key={r.key} className="text-right">
                     {f.pct(r.metrics.irr)}
@@ -208,7 +214,10 @@ export function RiskPanel({
                 ))}
               </tr>
               <tr>
-                <td>PI</td>
+                <td>
+                  <div>PI</div>
+                  <div className={`max-w-64 text-xs leading-snug ${muted}`}>{t('home.m.PI')}</div>
+                </td>
                 {scen.rows.map((r) => (
                   <td key={r.key} className="text-right">
                     {r.metrics.pi === null ? '—' : f.num(r.metrics.pi, 3)}
@@ -216,10 +225,13 @@ export function RiskPanel({
                 ))}
               </tr>
               <tr>
-                <td>DPP</td>
+                <td>
+                  <div>DPP</div>
+                  <div className={`max-w-64 text-xs leading-snug ${muted}`}>{t('home.m.DPP')}</div>
+                </td>
                 {scen.rows.map((r) => (
                   <td key={r.key} className="text-right">
-                    {f.years(r.metrics.dppYears)}
+                    {r.metrics.pi === null ? '—' : f.years(r.metrics.dppYears)}
                   </td>
                 ))}
               </tr>

@@ -14,6 +14,7 @@ export interface ProjectAnalytics {
     periodicity: Periodicity
     startDate: string
     ownerName: string
+    ownerId: string
   }
   summary: FinancialSummary
   byCategory: { name: string; type: OperationKind; total: number }[]
@@ -28,11 +29,16 @@ export interface ProjectAnalytics {
     exchangeRate: number
     amountBase: number
     description: string
+    seriesId: string | null
   }[]
 }
 
 /** Завантажує проєкт з операціями та рахує всі показники (доступ перевіряє викликач) */
-export async function loadProjectAnalytics(projectId: string): Promise<ProjectAnalytics> {
+/**
+ * Завантажує проєкт з операціями та рахує всі показники (доступ перевіряє викликач).
+ * periodicity — крок аналізу, вибраний на сторінці; без нього — останній збережений у проєкті.
+ */
+export async function loadProjectAnalytics(projectId: string, periodicity?: Periodicity): Promise<ProjectAnalytics> {
   const project = await db.project.findUniqueOrThrow({
     where: { id: projectId },
     include: {
@@ -44,7 +50,7 @@ export async function loadProjectAnalytics(projectId: string): Promise<ProjectAn
   const locale = ctx().locale
   const summary = analyze(
     project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) })),
-    { start: project.startDate, periodicity: project.periodicity, annualDiscountRate: discountRate, locale },
+    { start: project.startDate, periodicity: periodicity ?? project.periodicity, annualDiscountRate: discountRate, locale },
   )
 
   const cats = new Map<string, { name: string; type: OperationKind; total: number }>()
@@ -61,9 +67,10 @@ export async function loadProjectAnalytics(projectId: string): Promise<ProjectAn
       description: project.description,
       currency: project.currency,
       discountRate,
-      periodicity: project.periodicity,
+      periodicity: periodicity ?? project.periodicity,
       startDate: project.startDate.toISOString().slice(0, 10),
       ownerName: project.owner.name,
+      ownerId: project.ownerId,
     },
     summary,
     byCategory: [...cats.values()]
@@ -80,6 +87,7 @@ export async function loadProjectAnalytics(projectId: string): Promise<ProjectAn
       exchangeRate: Number(o.exchangeRate),
       amountBase: Number(o.amountBase),
       description: o.description,
+      seriesId: o.seriesId,
     })),
   }
 }

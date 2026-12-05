@@ -1,6 +1,7 @@
 import 'server-only'
 import { requireProjectAccess } from './access.ts'
 import { loadProjectAnalytics } from './analytics.ts'
+import { periodicitySchema } from '../lib/schemas.ts'
 import { audit } from './audit.ts'
 import { AccessError } from './auth.ts'
 import { finishGoogleLogin, startGoogleLogin } from './google.ts'
@@ -25,7 +26,8 @@ export async function handleHttpRoute(request: Request, url: URL): Promise<Respo
       if (e instanceof AccessError) return new Response(e.message, { status: 403 })
       throw e
     }
-    const analytics = await loadProjectAnalytics(projectId)
+    const period = periodicitySchema.safeParse(url.searchParams.get('period'))
+    const analytics = await loadProjectAnalytics(projectId, period.success ? period.data : undefined)
     const body = format === 'pdf' ? await buildPdf(analytics) : await buildXlsx(analytics)
     await audit('REPORT_EXPORT', { entity: 'Project', entityId: projectId, details: { format } })
     const filename = `report-${projectId}.${format}`

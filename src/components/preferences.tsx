@@ -27,7 +27,7 @@ const ICONS: Record<'light' | 'dark', React.ReactNode> = {
 
 type MenuUser = { name: string; email: string; role: 'USER' | 'ANALYST' | 'ADMIN' }
 
-const sectionLabel = 'pb-1.5 text-xs font-medium tracking-wide text-slate-500 uppercase dark:text-slate-400'
+const sectionLabel = 'pb-1.5 text-xs text-slate-500 dark:text-slate-400'
 
 function Choice({ active, onClick, children, label }: { active: boolean; onClick: () => void; children: React.ReactNode; label?: string }) {
   return (
@@ -108,11 +108,11 @@ export function UserMenu({ user, locale, theme: initialTheme }: { user: MenuUser
         aria-expanded={open}
         aria-label={user ? undefined : t('menu.settings')}
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center gap-2 rounded-lg py-1 text-sm text-slate-200 transition hover:bg-slate-800 hover:text-white ${open ? 'bg-slate-800 text-white' : ''} ${user ? 'pr-2 pl-1' : 'px-2'}`}
+        className={`flex items-center gap-2 rounded-md py-1 text-sm text-slate-700 transition hover:bg-slate-900/5 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white ${open ? 'bg-slate-900/5 dark:bg-white/5' : ''} ${user ? 'pr-2 pl-1' : 'px-2'}`}
       >
         {user ? (
           <>
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-indigo-500 text-xs font-semibold text-white" aria-hidden="true">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200" aria-hidden="true">
               {user.name.trim().charAt(0).toUpperCase()}
             </span>
             <span className="max-w-40 truncate">{user.name}</span>
@@ -134,13 +134,13 @@ export function UserMenu({ user, locale, theme: initialTheme }: { user: MenuUser
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-40 mt-2 w-56 rounded-xl border border-slate-300/70 bg-surface py-3 text-slate-800 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          className="absolute right-0 z-40 mt-2 w-56 rounded-lg border border-slate-300 bg-surface py-3 text-slate-800 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
           {user && (
             <div className="border-b border-slate-100 px-4 pb-3 dark:border-slate-800">
               <div className="truncate font-medium text-slate-900 dark:text-white">{user.name}</div>
               <div className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</div>
-              <span className="mt-2 inline-flex rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+              <span className="mt-2 inline-flex rounded-sm bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300">
                 {t(`role.${user.role}`)}
               </span>
             </div>
