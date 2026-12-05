@@ -1,13 +1,15 @@
 import { createProjectAction, deleteProjectAction, updateProjectAction } from '../actions/projects.ts'
 import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../actions/sharing.ts'
 import { CashFlowChart, CategoryChart, PaybackChart } from '../components/charts.tsx'
-import { ActionButton, ActionForm, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
+import { FinancingForm } from '../components/financing-form.tsx'
+import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
 import { RiskPanel } from '../components/risk.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
 import type { DictKey } from '../i18n/index.ts'
 import { categoryLabel, visibleCategoriesWhere } from '../lib/category.ts'
 import type { Periodicity } from '../lib/finance.ts'
+import { isSource, itemSchedule, monthlyDepreciation, sourceAmount, upfrontNeed } from '../lib/financing.ts'
 import { periodicitySchema } from '../lib/schemas.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
 import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics.ts'
@@ -144,7 +146,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
                 <li key={o.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <a
-                      href={`/projects/${o.project.id}?tab=${o.type === 'INVESTMENT' ? 'investments' : 'operations'}`}
+                      href={`/projects/${o.project.id}?tab=${o.type === 'INVESTMENT' ? 'funding' : 'operations'}`}
                       className="block truncate font-medium text-slate-800 hover:text-indigo-700 dark:text-slate-200 dark:hover:text-indigo-300"
                     >
                       {categoryLabel(o.category, f.locale)}
@@ -286,7 +288,7 @@ export async function ProjectEditPage({ id }: { id: string }) {
 
 const TABS = [
   ['overview', 'tab.overview'],
-  ['investments', 'tab.investments'],
+  ['funding', 'tab.funding'],
   ['operations', 'tab.operations'],
   ['risk', 'tab.risk'],
   ['access', 'tab.access'],
@@ -361,11 +363,10 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
 
       {tab === 'overview' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
-      {(tab === 'operations' || tab === 'investments') && (
+      {tab === 'funding' && <Funding a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} itemId={url.searchParams.get('item')} />}
+      {tab === 'operations' && (
         <Operations
-          key={tab}
           a={a}
-          kind={tab}
           isOwner={isOwner}
           editId={url.searchParams.get('edit')}
           page={Math.max(1, Number(url.searchParams.get('page')) || 1)}
@@ -567,7 +568,7 @@ function NoData({ projectId }: { projectId: string }) {
   return (
     <Empty title={t('overview.empty')}>
       {t('overview.emptyText')}{' '}
-      <a href={`/projects/${projectId}?tab=investments`} className="link">
+      <a href={`/projects/${projectId}?tab=funding`} className="link">
         {t('overview.emptyInvest')}
       </a>{' '}
       {t('overview.emptyAnd')}{' '}
@@ -585,7 +586,7 @@ function NoInvestmentNotice({ projectId }: { projectId: string }) {
   return (
     <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
       {t('invest.missing')}{' '}
-      <a href={`/projects/${projectId}?tab=investments`} className="font-medium underline underline-offset-2">
+      <a href={`/projects/${projectId}?tab=funding`} className="font-medium underline underline-offset-2">
         {t('invest.missingLink')}
       </a>
     </div>
@@ -594,159 +595,341 @@ function NoInvestmentNotice({ projectId }: { projectId: string }) {
 
 const OPS_PAGE = 50
 
-async function Operations({
-  a,
-  kind,
-  isOwner,
-  editId,
-  page,
-}: {
-  a: ProjectAnalytics
-  kind: 'operations' | 'investments'
-  isOwner: boolean
-  editId: string | null
-  page: number
-}) {
+async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; page: number }) {
   const f = fmt()
   const { t } = f
   const p = a.project
-  const isInvest = kind === 'investments'
-  const types = isInvest ? (['INVESTMENT'] as const) : (['INCOME', 'EXPENSE'] as const)
-  const list = a.operations.filter((o) => (types as readonly string[]).includes(o.type))
+  const types = ['INCOME', 'EXPENSE'] as const
+  const list = a.operations.filter((o) => o.type !== 'INVESTMENT')
   const seriesSize = new Map<string, number>()
   for (const o of list) if (o.seriesId) seriesSize.set(o.seriesId, (seriesSize.get(o.seriesId) ?? 0) + 1)
   const pages = Math.max(1, Math.ceil(list.length / OPS_PAGE))
   const current = Math.min(page, pages)
   const rows = list.slice((current - 1) * OPS_PAGE, current * OPS_PAGE)
-  const base = `/projects/${p.id}?tab=${kind}`
+  const base = `/projects/${p.id}?tab=operations`
   const pageHref = (n: number) => `${base}&page=${n}`
   const categories = isOwner
     ? (
         await db.category.findMany({
-          where: { isActive: true, ...visibleCategoriesWhere(p.ownerId) },
+          where: { isActive: true, type: { in: [...types] }, ...visibleCategoriesWhere(p.ownerId) },
           select: { id: true, name: true, nameEn: true, type: true },
         })
       )
-        .filter((c) => (types as readonly string[]).includes(c.type))
         .map((c) => ({ id: c.id, type: c.type, name: categoryLabel(c, f.locale) }))
         .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, f.locale))
     : []
-  const editing = editId ? list.find((o) => o.id === editId) : undefined
+  const editing = editId ? list.find((o) => o.id === editId && !o.item) : undefined
   const typeTone = { INCOME: 'income', EXPENSE: 'expense', INVESTMENT: 'investment' } as const
 
-  const s = a.summary
   return (
     <div className="space-y-6">
-      {isInvest && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Stat label={t('invest.total')} value={f.money(s.totalInvestment, p.currency)} hint={t('invest.count', { n: list.length })} />
-          <Stat
-            label={t('invest.operating')}
-            value={f.money(s.profit, p.currency)}
-            tone={s.profit >= 0 ? 'good' : 'bad'}
-            hint={t('invest.operatingHint')}
-          />
-          <p className={`self-center text-sm leading-relaxed ${muted}`}>{t('invest.explain')}</p>
-        </div>
-      )}
-      {!isInvest && <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('ops.explain')}</p>}
-    <div className="grid gap-6 lg:grid-cols-3">
-      {isOwner && (
-        <div className="lg:order-2">
-          <Card
-            title={editing ? t(isInvest ? 'invest.editTitle' : 'ops.editTitle') : t(isInvest ? 'invest.new' : 'ops.new')}
-            actions={
-              editing && (
-                <a href={base} className="link text-xs">
-                  {t('common.cancel')}
-                </a>
-              )
-            }
-          >
-            <OperationForm key={editing?.id ?? 'new'} projectId={p.id} projectCurrency={p.currency} categories={categories} types={[...types]} operation={editing} />
-          </Card>
-        </div>
-      )}
-      <div className={isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}>
-        <Card title={t(isInvest ? 'invest.title' : 'ops.title', { n: list.length })}>
-          {list.length === 0 ? (
-            <p className={`text-sm ${muted}`}>{t(isInvest ? 'invest.none' : 'ops.none')}</p>
-          ) : (
-            <div className="-mx-5 -my-5 overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{t('col.date')}</th>
-                    {!isInvest && <th>{t('col.type')}</th>}
-                    <th>{t('col.category')}</th>
-                    <th className="text-right">{t('col.amount')}</th>
-                    <th className="text-right">{t('col.amountBase')}</th>
-                    {isOwner && <th />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((o) => (
-                    <tr key={o.id} className={o.id === editId ? 'bg-indigo-50 dark:bg-indigo-500/15' : undefined}>
-                      <td className="whitespace-nowrap">{f.date(o.date)}</td>
-                      {!isInvest && (
+      <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('ops.explain')}</p>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {isOwner && (
+          <div className="lg:order-2">
+            <Card
+              title={editing ? t('ops.editTitle') : t('ops.new')}
+              actions={
+                editing && (
+                  <a href={base} className="link text-xs">
+                    {t('common.cancel')}
+                  </a>
+                )
+              }
+            >
+              <OperationForm key={editing?.id ?? 'new'} projectId={p.id} projectCurrency={p.currency} categories={categories} types={[...types]} operation={editing} />
+            </Card>
+          </div>
+        )}
+        <div className={isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}>
+          <Card title={t('ops.title', { n: list.length })}>
+            {list.length === 0 ? (
+              <p className={`text-sm ${muted}`}>{t('ops.none')}</p>
+            ) : (
+              <div className="-mx-5 -my-5 overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{t('col.date')}</th>
+                      <th>{t('col.type')}</th>
+                      <th>{t('col.category')}</th>
+                      <th className="text-right">{t('col.amount')}</th>
+                      <th className="text-right">{t('col.amountBase')}</th>
+                      {isOwner && <th />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((o) => (
+                      <tr key={o.id} className={o.id === editId ? 'bg-indigo-50 dark:bg-indigo-500/15' : undefined}>
+                        <td className="whitespace-nowrap">{f.date(o.date)}</td>
                         <td>
                           <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
                         </td>
-                      )}
-                      <td>
-                        <div>{o.category}</div>
-                        {o.description && <div className={`text-xs ${muted}`}>{o.description}</div>}
-                        {o.seriesId && (
-                          <div className={`text-xs ${muted}`}>
-                            ↻ {t('ops.recurring', { n: seriesSize.get(o.seriesId) ?? 1 })}
-                          </div>
-                        )}
-                      </td>
-                      <td className="text-right whitespace-nowrap tabular-nums">{f.money(o.amount, o.currency)}</td>
-                      <td className="text-right whitespace-nowrap tabular-nums">
-                        {f.money(o.amountBase, p.currency)}
-                        {o.currency !== p.currency && (
-                          <div className="text-xs text-slate-400 dark:text-slate-500">{t('ops.rate', { rate: f.num(o.exchangeRate, 4) })}</div>
-                        )}
-                      </td>
-                      {isOwner && (
-                        <td className="text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <a href={`${base}&edit=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
-                              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path d="M13.59 3.59a2 2 0 0 1 2.82 2.82l-8.5 8.5a2 2 0 0 1-.9.52l-3 .82a.5.5 0 0 1-.62-.61l.82-3a2 2 0 0 1 .52-.9l8.86-8.15Z" /></svg>
-                              {t('common.edit')}
+                        <td>
+                          <div>{o.category}</div>
+                          {o.description && !o.item && <div className={`text-xs ${muted}`}>{o.description}</div>}
+                          {o.item && (
+                            <a href={`/projects/${p.id}?tab=funding&item=${o.item.id}`} className={`text-xs underline decoration-dotted underline-offset-2 ${muted}`}>
+                              {t('ops.generated', { name: o.description })}
                             </a>
-                            <DeleteOperationButton projectId={p.id} operationId={o.id} />
-                            {o.seriesId && (seriesSize.get(o.seriesId) ?? 0) > 1 && (
-                              <DeleteSeriesButton projectId={p.id} seriesId={o.seriesId} count={seriesSize.get(o.seriesId) ?? 0} />
-                            )}
-                          </div>
+                          )}
+                          {o.seriesId && (
+                            <div className={`text-xs ${muted}`}>
+                              ↻ {t('ops.recurring', { n: seriesSize.get(o.seriesId) ?? 1 })}
+                            </div>
+                          )}
                         </td>
-                      )}
+                        <td className="text-right whitespace-nowrap tabular-nums">{f.money(o.amount, o.currency)}</td>
+                        <td className="text-right whitespace-nowrap tabular-nums">
+                          {f.money(o.amountBase, p.currency)}
+                          {o.currency !== p.currency && (
+                            <div className="text-xs text-slate-400 dark:text-slate-500">{t('ops.rate', { rate: f.num(o.exchangeRate, 4) })}</div>
+                          )}
+                        </td>
+                        {isOwner && (
+                          <td className="text-right whitespace-nowrap">
+                            {!o.item && (
+                              <div className="inline-flex items-center gap-1.5">
+                                <a href={`${base}&edit=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
+                                  <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path d="M13.59 3.59a2 2 0 0 1 2.82 2.82l-8.5 8.5a2 2 0 0 1-.9.52l-3 .82a.5.5 0 0 1-.62-.61l.82-3a2 2 0 0 1 .52-.9l8.86-8.15Z" /></svg>
+                                  {t('common.edit')}
+                                </a>
+                                <DeleteOperationButton projectId={p.id} operationId={o.id} />
+                                {o.seriesId && (seriesSize.get(o.seriesId) ?? 0) > 1 && (
+                                  <DeleteSeriesButton projectId={p.id} seriesId={o.seriesId} count={seriesSize.get(o.seriesId) ?? 0} />
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+          {pages > 1 && (
+            <div className="mt-4 flex items-center gap-3 text-sm">
+              {current > 1 && (
+                <a className="btn-secondary" href={pageHref(current - 1)}>
+                  {t('common.newer')}
+                </a>
+              )}
+              <span className={muted}>{t('common.pageOf', { page: current, pages })}</span>
+              {current < pages && (
+                <a className="btn-secondary" href={pageHref(current + 1)}>
+                  {t('common.older')}
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- фінансування
+
+function Funding({ a, isOwner, editId, itemId }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; itemId: string | null }) {
+  const f = fmt()
+  const { t } = f
+  const p = a.project
+  const c = p.currency
+  const base = `/projects/${p.id}?tab=funding`
+  const sources = a.financing.filter((x) => isSource(x.kind))
+  const uses = a.financing.filter((x) => !isSource(x.kind) || x.kind === 'LEASING')
+  const manual = a.operations.filter((o) => o.type === 'INVESTMENT' && !o.item)
+  const opsCount = new Map<string, number>()
+  for (const o of a.operations) if (o.item) opsCount.set(o.item.id, (opsCount.get(o.item.id) ?? 0) + 1)
+
+  const totalSources = a.financing.reduce((s, x) => s + sourceAmount(x), 0)
+  const totalNeeds = a.financing.reduce((s, x) => s + upfrontNeed(x), 0) + manual.reduce((s, o) => s + o.amountBase, 0)
+  const balance = totalSources - totalNeeds
+  const totalInterest = a.financing.reduce((s, x) => s + (itemSchedule(x)?.totalInterest ?? 0), 0)
+
+  const editing = editId ? a.financing.find((x) => x.id === editId) : undefined
+  const selected = itemId ? a.financing.find((x) => x.id === itemId) : undefined
+  const schedule = selected ? itemSchedule(selected) : null
+
+  const facts = (x: ProjectAnalytics['financing'][number]) => {
+    const s = itemSchedule(x)
+    const m = (v: number) => f.money(v, c)
+    switch (x.kind) {
+      case 'LOAN':
+        return t('fin.fact.loan', { rate: f.num(x.rate ?? 0), months: x.months ?? 0, payment: m(s!.regularPayment), interest: m(s!.totalInterest) })
+      case 'LEASING':
+        return t('fin.fact.leasing', { upfront: m(x.upfront ?? 0), rate: f.num(x.rate ?? 0), months: x.months ?? 0, payment: m(s!.regularPayment) })
+      case 'RENT':
+        return t('fin.fact.rent', { months: x.months ?? 0, upfront: m(x.upfront ?? 0) })
+      case 'EQUIPMENT': {
+        const d = monthlyDepreciation(x)
+        return d === null ? '' : t('fin.fact.equipment', { dep: m(d) })
+      }
+      case 'INVESTOR':
+        return x.share ? t('fin.fact.investor', { share: f.num(x.share) }) : ''
+      default:
+        return ''
+    }
+  }
+
+  const Row = ({ x, amount }: { x: ProjectAnalytics['financing'][number]; amount: number }) => {
+    const fact = facts(x)
+    const n = opsCount.get(x.id) ?? 0
+    return (
+      <li className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 ${x.id === itemId || x.id === editId ? '-mx-5 bg-indigo-50 px-5 dark:bg-indigo-500/15' : ''}`}>
+        <div className="min-w-0">
+          <div className="font-medium text-slate-900 dark:text-slate-100">{x.name}</div>
+          <div className={`text-xs ${muted}`}>
+            {t(`fin.kind.${x.kind}`)} · {f.date(x.date.toISOString().slice(0, 10))}
+            {n > 0 && <> · {t('projects.ops', { n })}</>}
+          </div>
+          {fact && <div className={`mt-0.5 text-xs ${muted}`}>{fact}</div>}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="mr-2 font-medium tabular-nums">{f.money(amount, c)}</span>
+          {(x.kind === 'LOAN' || x.kind === 'LEASING') && (
+            <a href={`${base}&item=${x.id}#schedule`} className="btn-secondary px-2 py-1 text-xs">
+              {t('fin.schedule')}
+            </a>
+          )}
+          {isOwner && (
+            <>
+              <a href={`${base}&edit=${x.id}`} className="btn-secondary px-2 py-1 text-xs">
+                {t('common.edit')}
+              </a>
+              <DeleteFinancingButton projectId={p.id} itemId={x.id} />
+            </>
+          )}
+        </div>
+      </li>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('fin.intro')}</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label={t('fin.total.sources')} value={f.money(totalSources, c)} hint={t('fin.total.sourcesHint')} />
+        <Stat label={t('fin.total.needs')} value={f.money(totalNeeds, c)} hint={t('fin.total.needsHint')} />
+        <Stat
+          label={balance >= 0 ? t('fin.total.left') : t('fin.total.short')}
+          value={f.money(Math.abs(balance), c)}
+          tone={balance >= 0 ? 'good' : 'bad'}
+          hint={t('fin.total.balanceHint')}
+        />
+        <Stat label={t('fin.total.interest')} value={f.money(totalInterest, c)} hint={t('fin.total.interestHint')} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {isOwner && (
+          <div className="lg:order-2">
+            <Card
+              title={editing ? t('fin.edit') : t('fin.new')}
+              actions={
+                editing && (
+                  <a href={base} className="link text-xs">
+                    {t('common.cancel')}
+                  </a>
+                )
+              }
+            >
+              <FinancingForm
+                key={editing?.id ?? 'new'}
+                projectId={p.id}
+                currency={c}
+                item={editing && { ...editing, date: editing.date.toISOString().slice(0, 10) }}
+              />
+            </Card>
+          </div>
+        )}
+        <div className={`space-y-6 ${isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+          <Card title={t('fin.sources')}>
+            {sources.length === 0 ? (
+              <p className={`text-sm ${muted}`}>{t('fin.sourcesEmpty')}</p>
+            ) : (
+              <ul className="-my-3 divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                {sources.map((x) => (
+                  <Row key={x.id} x={x} amount={sourceAmount(x)} />
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card title={t('fin.uses')}>
+            {uses.length === 0 && manual.length === 0 ? (
+              <p className={`text-sm ${muted}`}>{t('fin.usesEmpty')}</p>
+            ) : (
+              <ul className="-my-3 divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                {uses.map((x) => (
+                  <Row key={x.id} x={x} amount={x.amount} />
+                ))}
+                {manual.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{o.description || o.category}</div>
+                      <div className={`text-xs ${muted}`}>
+                        {o.category} · {f.date(o.date)} · {t('fin.manual')}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="mr-2 font-medium tabular-nums">{f.money(o.amountBase, c)}</span>
+                      {isOwner && <DeleteOperationButton projectId={p.id} operationId={o.id} />}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {selected && schedule && (
+        <div id="schedule">
+          <Card
+            title={t('fin.schedule.title', { name: selected.name })}
+            actions={
+              <a href={base} className="link text-xs">
+                {t('fin.schedule.close')}
+              </a>
+            }
+          >
+            <div className="-mx-5 -my-5 overflow-x-auto">
+              <table className="table tabular-nums">
+                <thead>
+                  <tr>
+                    <th>{t('fin.col.n')}</th>
+                    <th>{t('fin.col.date')}</th>
+                    <th className="text-right">{t('fin.col.payment')}</th>
+                    <th className="text-right">{t('fin.col.interest')}</th>
+                    <th className="text-right">{t('fin.col.principal')}</th>
+                    <th className="text-right">{t('fin.col.balance')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {schedule.rows.map((r) => (
+                    <tr key={r.n}>
+                      <td>{r.n}</td>
+                      <td className="whitespace-nowrap">{f.date(r.date.toISOString().slice(0, 10))}</td>
+                      <td className="text-right font-medium">{f.num(r.payment)}</td>
+                      <td className="text-right">{f.num(r.interest)}</td>
+                      <td className="text-right">{f.num(r.principal)}</td>
+                      <td className={`text-right ${muted}`}>{f.num(r.balance)}</td>
                     </tr>
                   ))}
+                  <tr className="font-semibold">
+                    <td colSpan={2}>{t('fin.col.total')}</td>
+                    <td className="text-right">{f.num(schedule.totalPaid)}</td>
+                    <td className="text-right">{f.num(schedule.totalInterest)}</td>
+                    <td className="text-right">{f.num(schedule.totalPaid - schedule.totalInterest)}</td>
+                    <td />
+                  </tr>
                 </tbody>
               </table>
             </div>
-          )}
-        </Card>
-        {pages > 1 && (
-          <div className="mt-4 flex items-center gap-3 text-sm">
-            {current > 1 && (
-              <a className="btn-secondary" href={pageHref(current - 1)}>
-                {t('common.newer')}
-              </a>
-            )}
-            <span className={muted}>{t('common.pageOf', { page: current, pages })}</span>
-            {current < pages && (
-              <a className="btn-secondary" href={pageHref(current + 1)}>
-                {t('common.older')}
-              </a>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+          </Card>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import 'server-only'
 import { categoryLabel } from '../lib/category.ts'
+import type { FinancingItemData, FinancingKind } from '../lib/financing.ts'
 import { analyze, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
@@ -30,10 +31,12 @@ export interface ProjectAnalytics {
     amountBase: number
     description: string
     seriesId: string | null
+    /** операція створена автоматично з запису «Фінансування» */
+    item: { id: string; kind: FinancingKind; name: string } | null
   }[]
+  financing: (FinancingItemData & { id: string })[]
 }
 
-/** Завантажує проєкт з операціями та рахує всі показники (доступ перевіряє викликач) */
 /**
  * Завантажує проєкт з операціями та рахує всі показники (доступ перевіряє викликач).
  * periodicity — крок аналізу, вибраний на сторінці; без нього — останній збережений у проєкті.
@@ -43,7 +46,11 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
     where: { id: projectId },
     include: {
       owner: { select: { name: true } },
-      operations: { include: { category: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] },
+      operations: {
+        include: { category: true, item: { select: { id: true, kind: true, name: true } } },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+      },
+      financing: { orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] },
     },
   })
   const discountRate = Number(project.discountRate)
@@ -88,6 +95,20 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       amountBase: Number(o.amountBase),
       description: o.description,
       seriesId: o.seriesId,
+      item: o.item,
+    })),
+    financing: project.financing.map((x) => ({
+      id: x.id,
+      kind: x.kind,
+      name: x.name,
+      amount: Number(x.amount),
+      date: x.date,
+      rate: x.rate === null ? null : Number(x.rate),
+      months: x.months,
+      graceMonths: x.graceMonths,
+      method: x.method,
+      upfront: x.upfront === null ? null : Number(x.upfront),
+      share: x.share === null ? null : Number(x.share),
     })),
   }
 }

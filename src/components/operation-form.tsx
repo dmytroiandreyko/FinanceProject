@@ -45,7 +45,7 @@ export function OperationForm({
   return (
     <ActionForm
       action={saveOperationAction}
-      submitLabel={operation ? t('ops.saveChanges') : t(types.length === 1 && types[0] === 'INVESTMENT' ? 'invest.add' : 'ops.add')}
+      submitLabel={operation ? t('ops.saveChanges') : t('ops.add')}
       hidden={{ projectId, operationId: operation?.id ?? '' }}
       onSuccess={() => {
         setRepeat('NONE')

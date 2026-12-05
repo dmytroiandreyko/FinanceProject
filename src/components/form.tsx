@@ -2,6 +2,7 @@
 
 import React, { createContext, useActionState, useContext, useEffect, useState, useTransition } from 'react'
 import type { ActionState } from '../lib/action-state.ts'
+import { deleteFinancingAction } from '../actions/financing.ts'
 import { deleteOperationAction, deleteSeriesAction } from '../actions/operations.ts'
 import { useI18n } from './i18n.tsx'
 import { navigate } from './navigate.ts'
@@ -144,6 +145,20 @@ export function DeleteOperationButton({ projectId, operationId }: { projectId: s
       armedClassName="btn-danger px-2 py-1 text-xs"
     >
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.44c-.8.08-1.59.18-2.38.3a.75.75 0 1 0 .23 1.49l.15-.03.84 10.5A2.75 2.75 0 0 0 7.58 19h4.84a2.75 2.75 0 0 0 2.74-2.55l.84-10.5.15.03a.75.75 0 0 0 .23-1.49c-.79-.12-1.58-.22-2.38-.3v-.44A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.67.03 2.5.08v-.33c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.33C8.33 4.03 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z" clipRule="evenodd" /></svg>
+      {t('common.delete')}
+    </ActionButton>
+  )
+}
+
+export function DeleteFinancingButton({ projectId, itemId }: { projectId: string; itemId: string }) {
+  const { t } = useI18n()
+  return (
+    <ActionButton
+      action={() => deleteFinancingAction(projectId, itemId)}
+      confirm={t('fin.deleteConfirm')}
+      className="btn-secondary px-2 py-1 text-xs text-red-700 hover:border-red-300 hover:bg-red-50 dark:text-red-400 dark:hover:border-red-500/50 dark:hover:bg-red-500/10"
+      armedClassName="btn-danger px-2 py-1 text-xs"
+    >
       {t('common.delete')}
     </ActionButton>
   )

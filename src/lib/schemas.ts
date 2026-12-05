@@ -77,6 +77,44 @@ export const operationSchema = z.object({
   repeatUntil: z.preprocess((v) => (v === '' ? undefined : v), isoDate.optional()),
 })
 
+const optNum = (min: number, max: number) =>
+  z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number({ message: 'v.number' }).min(min, 'v.range').max(max, 'v.range').optional())
+
+/** Запис вкладки «Фінансування»; які поля обов’язкові — залежить від типу */
+export const financingSchema = z
+  .object({
+    projectId: id,
+    itemId: z.preprocess((v) => (v === '' ? undefined : v), id.optional()),
+    kind: z.enum(['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING', 'EQUIPMENT', 'RENT', 'OTHER']),
+    /** порожня назва — підставляється назва типу */
+    name: trimmed(100).default(''),
+    amount: z.coerce
+      .number({ message: 'v.amountRequired' })
+      .positive('v.amountPositive')
+      .max(1e13, 'v.amountTooBig')
+      .transform((n) => Math.round(n * 100) / 100),
+    date: isoDate,
+    rate: optNum(0, 200),
+    months: optNum(1, 360).transform((v) => (v === undefined ? undefined : Math.round(v))),
+    graceMonths: optNum(0, 359).transform((v) => Math.round(v ?? 0)),
+    method: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['ANNUITY', 'EQUAL_PRINCIPAL', 'BULLET']).optional()),
+    upfront: optNum(0, 1e13),
+    share: optNum(0, 100),
+  })
+  .superRefine((d, ctx) => {
+    const need = (field: 'rate' | 'months', when: boolean) => {
+      if (when && d[field] === undefined) ctx.addIssue({ code: 'custom', path: [field], message: 'v.required' })
+    }
+    need('rate', d.kind === 'LOAN' || d.kind === 'LEASING')
+    need('months', d.kind === 'LOAN' || d.kind === 'LEASING' || d.kind === 'RENT')
+    if (d.kind === 'LOAN' && d.months !== undefined && d.graceMonths >= d.months) {
+      ctx.addIssue({ code: 'custom', path: ['graceMonths'], message: 'v.graceTooLong' })
+    }
+    if (d.kind === 'LEASING' && (d.upfront ?? 0) >= d.amount) {
+      ctx.addIssue({ code: 'custom', path: ['upfront'], message: 'v.advanceTooBig' })
+    }
+  })
+
 export const shareSchema = z.object({ projectId: id, email })
 
 export const categorySchema = z.object({

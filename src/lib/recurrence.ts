@@ -10,7 +10,7 @@ export const REPEAT_MONTHS: Record<Exclude<Repeat, 'NONE'>, number> = { MONTH: 1
 /** Найбільша кількість операцій, яку можна створити однією дією */
 export const MAX_REPEATS = 120
 
-function addMonthsClamped(start: Date, months: number): Date {
+export function addMonthsClamped(start: Date, months: number): Date {
   const y = start.getUTCFullYear()
   const m = start.getUTCMonth() + months
   const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()

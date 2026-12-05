@@ -50,7 +50,7 @@ export const saveOperationAction = formAction(schema, async (data) => {
 
   const categoryId = await resolveCategory(data.categoryId, data.newCategory, data.type, project.ownerId)
 
-  const tabFor = data.type === 'INVESTMENT' ? 'investments' : 'operations'
+  const tabFor = data.type === 'INVESTMENT' ? 'funding' : 'operations'
   const toBase = async (date: Date) => {
     let rate = 1
     try {
@@ -73,6 +73,7 @@ export const saveOperationAction = formAction(schema, async (data) => {
   if (data.operationId) {
     const existing = await db.operation.findFirst({ where: { id: data.operationId, projectId: project.id } })
     if (!existing) throw new UserError(t('err.opNotFound'))
+    if (existing.itemId) throw new UserError(t('err.opGenerated'))
     await db.operation.update({ where: { id: existing.id }, data: await toBase(data.date) })
     await audit('OPERATION_UPDATE', { entity: 'Operation', entityId: existing.id, details: { projectId: project.id } })
     return { ok: true, message: t('msg.opUpdated'), redirect: `/projects/${project.id}?tab=${tabFor}` }
@@ -101,7 +102,7 @@ export async function deleteOperationAction(projectId: unknown, operationId: unk
     const pid = idSchema.parse(projectId)
     const oid = idSchema.parse(operationId)
     await requireProjectAccess(pid, 'write')
-    const { count } = await db.operation.deleteMany({ where: { id: oid, projectId: pid } })
+    const { count } = await db.operation.deleteMany({ where: { id: oid, projectId: pid, itemId: null } })
     if (count === 0) throw new UserError(t('err.opNotFound'))
     await audit('OPERATION_DELETE', { entity: 'Operation', entityId: oid, details: { projectId: pid } })
     return null
