@@ -131,7 +131,7 @@ export function FinancingForm({ projectId, currency, item }: { projectId: string
     return rows
   }, [v, currency, f, t])
 
-  const note = v.kind === 'OWN_FUNDS' || v.kind === 'GRANT' || v.kind === 'INVESTOR' ? t('fin.note.source') : t(`fin.note.${v.kind}` as DictKey)
+  const note = v.kind === 'OWN_FUNDS' || v.kind === 'GRANT' || v.kind === 'INVESTOR' || v.kind === 'OTHER_SOURCE' ? t('fin.note.source') : t(`fin.note.${v.kind}` as DictKey)
 
   return (
     <ActionForm

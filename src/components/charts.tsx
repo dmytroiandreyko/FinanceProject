@@ -6,6 +6,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -99,30 +100,89 @@ function TooltipBox({
   )
 }
 
+const isPlan = (i: number, todayIndex?: number | null) => todayIndex !== null && todayIndex !== undefined && i > todayIndex
+
 const legendFmt = (v: string) => <span className="text-xs text-slate-700 dark:text-slate-300">{v}</span>
 
-export function CashFlowChart({ periods, currency }: { periods: Period[]; currency: string }) {
+/** Вертикальна лінія «сьогодні»: праворуч від неї — запланові (майбутні) періоди */
+function TodayLine({ periods, todayIndex, color, text }: { periods: Period[]; todayIndex?: number | null; color: string; text: string }) {
+  if (todayIndex === null || todayIndex === undefined || !periods[todayIndex] || todayIndex >= periods.length - 1) return null
+  return <ReferenceLine x={periods[todayIndex].label} stroke={color} strokeDasharray="3 3" label={{ value: text, position: 'top', fill: color, fontSize: 11 }} />
+}
+
+export function CashFlowChart({ periods, currency, todayIndex }: { periods: Period[]; currency: string; todayIndex?: number | null }) {
   const C = usePalette()
   const { t } = useI18n()
   const { compact } = useNumberFormats()
   const tick = { fill: C.axis, fontSize: 12 }
   return (
     <ResponsiveContainer width="100%" height={300}>
-      <BarChart data={periods} margin={{ top: 8, right: 8, left: 8, bottom: 0 }} barGap={2} barCategoryGap="20%">
+      <BarChart data={periods} margin={{ top: 20, right: 8, left: 8, bottom: 0 }} barGap={2} barCategoryGap="20%">
         <CartesianGrid vertical={false} stroke={C.grid} />
         <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: C.grid }} minTickGap={16} />
         <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(v)} width={56} />
         <Tooltip cursor={{ fill: C.cursor }} content={<TooltipBox currency={currency} />} />
         <Legend formatter={legendFmt} iconType="circle" iconSize={8} />
-        <Bar dataKey="income" name={t('col.income')} fill={C.income} radius={[4, 4, 0, 0]} maxBarSize={18} />
-        <Bar dataKey="expense" name={t('col.expense')} fill={C.expense} radius={[4, 4, 0, 0]} maxBarSize={18} />
-        <Bar dataKey="investment" name={t('col.investment')} fill={C.investment} radius={[4, 4, 0, 0]} maxBarSize={18} />
+        {(['income', 'expense', 'investment'] as const).map((k) => (
+          <Bar key={k} dataKey={k} name={t(`col.${k}`)} fill={C[k]} radius={[4, 4, 0, 0]} maxBarSize={18}>
+            {periods.map((p, i) => (
+              <Cell key={p.label} fillOpacity={isPlan(i, todayIndex) ? 0.4 : 1} />
+            ))}
+          </Bar>
+        ))}
+        <TodayLine periods={periods} todayIndex={todayIndex} color={C.axis} text={t('chart.today')} />
       </BarChart>
     </ResponsiveContainer>
   )
 }
 
-export function PaybackChart({ periods, currency }: { periods: Period[]; currency: string }) {
+export type SimpleChartRow = { label: string; profit: number; cash: number }
+
+/**
+ * Проста аналітика: прибуток за місяць (стовпці; синій — заробили, теракотовий — збиток)
+ * і гроші на рахунку наприкінці місяця (лінія, якщо внесено джерела фінансування).
+ */
+export function SimpleChart({
+  rows,
+  currency,
+  showCash,
+  todayIndex,
+}: {
+  rows: SimpleChartRow[]
+  currency: string
+  showCash: boolean
+  todayIndex: number | null
+}) {
+  const C = usePalette()
+  const { t } = useI18n()
+  const { compact } = useNumberFormats()
+  const tick = { fill: C.axis, fontSize: 12 }
+  const ink = C === PALETTE.dark ? '#e8e4da' : '#201f1c'
+  const today = todayIndex !== null && todayIndex < rows.length - 1 ? rows[todayIndex]?.label : undefined
+  return (
+    <ResponsiveContainer width="100%" height={320}>
+      <ComposedChart data={rows} margin={{ top: 20, right: 8, left: 8, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke={C.grid} />
+        <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: C.grid }} minTickGap={16} />
+        <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(v)} width={56} />
+        <ReferenceLine y={0} stroke={C.zero} />
+        {today && (
+          <ReferenceLine x={today} stroke={C.axis} strokeDasharray="3 3" label={{ value: t('chart.today'), position: 'top', fill: C.axis, fontSize: 11 }} />
+        )}
+        <Tooltip cursor={{ fill: C.cursor }} content={<TooltipBox currency={currency} />} />
+        <Legend formatter={legendFmt} iconType="circle" iconSize={8} />
+        <Bar dataKey="profit" name={t('simple.chart.profit')} fill={C.income} radius={[3, 3, 0, 0]} maxBarSize={22}>
+          {rows.map((r, i) => (
+            <Cell key={r.label} fill={r.profit < 0 ? C.expense : C.income} fillOpacity={isPlan(i, todayIndex) ? 0.45 : 1} />
+          ))}
+        </Bar>
+        {showCash && <Line type="monotone" dataKey="cash" name={t('simple.chart.cash')} stroke={ink} strokeWidth={2} dot={false} />}
+      </ComposedChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function PaybackChart({ periods, currency, todayIndex }: { periods: Period[]; currency: string; todayIndex?: number | null }) {
   const C = usePalette()
   const { t } = useI18n()
   const { compact } = useNumberFormats()
@@ -130,11 +190,12 @@ export function PaybackChart({ periods, currency }: { periods: Period[]; currenc
   const dot = { r: 4, strokeWidth: 2, stroke: C === PALETTE.dark ? '#201f1c' : '#f7f5f0' }
   return (
     <ResponsiveContainer width="100%" height={300}>
-      <LineChart data={periods} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+      <LineChart data={periods} margin={{ top: 20, right: 8, left: 8, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke={C.grid} />
         <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: C.grid }} minTickGap={16} />
         <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(v)} width={56} />
         <ReferenceLine y={0} stroke={C.zero} strokeDasharray="4 4" />
+        <TodayLine periods={periods} todayIndex={todayIndex} color={C.axis} text={t('chart.today')} />
         <Tooltip content={<TooltipBox currency={currency} />} />
         <Legend formatter={legendFmt} iconType="plainline" />
         <Line type="monotone" dataKey="cumulative" name={t('chart.cumulative')} stroke={C.income} strokeWidth={2} dot={false} activeDot={dot} />

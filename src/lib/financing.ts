@@ -11,7 +11,7 @@
 import { loanSchedule, type LoanMethod, type LoanSchedule } from './loan.ts'
 import { addMonthsClamped } from './recurrence.ts'
 
-export const SOURCE_KINDS = ['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING'] as const
+export const SOURCE_KINDS = ['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING', 'OTHER_SOURCE'] as const
 export const USE_KINDS = ['EQUIPMENT', 'RENT', 'OTHER'] as const
 export type FinancingKind = (typeof SOURCE_KINDS)[number] | (typeof USE_KINDS)[number]
 
@@ -20,6 +20,7 @@ export const isSource = (k: FinancingKind) => (SOURCE_KINDS as readonly string[]
 /** Які поля потрібні для кожного типу */
 export const KIND_FIELDS: Record<FinancingKind, { rate?: true; months?: true; grace?: true; method?: true; upfront?: true; share?: true }> = {
   OWN_FUNDS: {},
+  OTHER_SOURCE: {},
   GRANT: {},
   INVESTOR: { share: true },
   LOAN: { rate: true, months: true, grace: true, method: true },

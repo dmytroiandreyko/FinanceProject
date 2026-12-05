@@ -1,7 +1,8 @@
 import 'server-only'
 import { categoryLabel } from '../lib/category.ts'
 import type { FinancingItemData, FinancingKind } from '../lib/financing.ts'
-import { analyze, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
+import { simpleOverview, type SimpleOverview } from '../lib/simple.ts'
+import { analyze, periodIndex, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
 
@@ -18,6 +19,13 @@ export interface ProjectAnalytics {
     ownerId: string
   }
   summary: FinancialSummary
+  /** проста аналітика по місяцях: окупність, кредити, гроші на рахунку */
+  simple: SimpleOverview
+  /** період, у який припадає сьогоднішня дата (праворуч від нього — план); null, якщо сьогодні поза періодами */
+  todayIndex: number | null
+  /** остання дата доходу та остання дата витрати чи вкладення (YYYY-MM-DD) */
+  lastIncome: string | null
+  lastCost: string | null
   byCategory: { name: string; type: OperationKind; total: number }[]
   operations: {
     id: string
@@ -36,6 +44,9 @@ export interface ProjectAnalytics {
   }[]
   financing: (FinancingItemData & { id: string })[]
 }
+
+const lastDate = (ops: { date: Date }[]) =>
+  ops.length ? new Date(Math.max(...ops.map((o) => o.date.getTime()))).toISOString().slice(0, 10) : null
 
 /**
  * Завантажує проєкт з операціями та рахує всі показники (доступ перевіряє викликач).
@@ -80,6 +91,29 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       ownerId: project.ownerId,
     },
     summary,
+    simple: simpleOverview(
+      project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) })),
+      project.financing.map((x) => ({
+        kind: x.kind,
+        name: x.name,
+        amount: Number(x.amount),
+        date: x.date,
+        rate: x.rate === null ? null : Number(x.rate),
+        months: x.months,
+        graceMonths: x.graceMonths,
+        method: x.method,
+        upfront: x.upfront === null ? null : Number(x.upfront),
+        share: x.share === null ? null : Number(x.share),
+      })),
+    ),
+    todayIndex: (() => {
+      const now = new Date()
+      if (now < project.startDate) return null
+      const i = periodIndex(project.startDate, now, periodicity ?? project.periodicity)
+      return i < summary.periods.length ? i : null
+    })(),
+    lastIncome: lastDate(project.operations.filter((o) => o.type === 'INCOME')),
+    lastCost: lastDate(project.operations.filter((o) => o.type !== 'INCOME')),
     byCategory: [...cats.values()]
       .map((c) => ({ ...c, total: Math.round(c.total * 100) / 100 }))
       .sort((a, b) => b.total - a.total),

@@ -1,6 +1,6 @@
 import { createProjectAction, deleteProjectAction, updateProjectAction } from '../actions/projects.ts'
 import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../actions/sharing.ts'
-import { CashFlowChart, CategoryChart, PaybackChart } from '../components/charts.tsx'
+import { CashFlowChart, CategoryChart, PaybackChart, SimpleChart } from '../components/charts.tsx'
 import { FinancingForm } from '../components/financing-form.tsx'
 import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
@@ -287,9 +287,10 @@ export async function ProjectEditPage({ id }: { id: string }) {
 // ---------------------------------------------------------------- деталі проєкту
 
 const TABS = [
-  ['overview', 'tab.overview'],
+  ['overview', 'tab.simple'],
   ['funding', 'tab.funding'],
   ['operations', 'tab.operations'],
+  ['analytics', 'tab.overview'],
   ['risk', 'tab.risk'],
   ['access', 'tab.access'],
 ] as const
@@ -358,10 +359,11 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
           </a>
         ))}
       </nav>
-      {(tab === 'overview' || tab === 'risk') && <PeriodSwitch projectId={id} tab={tab} current={p.periodicity} />}
+      {(tab === 'analytics' || tab === 'risk') && <PeriodSwitch projectId={id} tab={tab} current={p.periodicity} />}
       </div>
 
-      {tab === 'overview' && <Overview a={a} />}
+      {tab === 'overview' && <Simple a={a} />}
+      {tab === 'analytics' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
       {tab === 'funding' && <Funding a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} itemId={url.searchParams.get('item')} />}
       {tab === 'operations' && (
@@ -374,6 +376,148 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       )}
       {tab === 'access' && isOwner && <Access projectId={id} />}
     </>
+  )
+}
+
+// ---------------------------------------------------------------- простий огляд
+
+/** Відповідь на одне просте питання: велике число/дата і пояснення під ним */
+function Answer({
+  q,
+  a,
+  note,
+  tone = 'neutral',
+}: {
+  q: string
+  a: string
+  note?: React.ReactNode
+  tone?: 'good' | 'bad' | 'neutral'
+}) {
+  const color = tone === 'good' ? 'text-emerald-800 dark:text-emerald-300' : tone === 'bad' ? 'text-red-700 dark:text-red-400' : heading
+  return (
+    <div className="card flex flex-col p-5">
+      <div className={`text-sm ${muted}`}>{q}</div>
+      <div className={`mt-2 font-display text-2xl leading-tight font-semibold ${color}`}>{a}</div>
+      {note && <div className={`mt-2 text-sm leading-relaxed ${muted}`}>{note}</div>}
+    </div>
+  )
+}
+
+function Simple({ a }: { a: ProjectAnalytics }) {
+  const f = fmt()
+  const { t } = f
+  const p = a.project
+  const c = p.currency
+  const s = a.simple
+  if (s.months.length === 0) return <NoData projectId={p.id} />
+
+  const now = new Date()
+  const todayKey = now.getUTCFullYear() * 12 + now.getUTCMonth()
+  const todayIdx = s.months.findIndex((m) => m.month.getUTCFullYear() * 12 + m.month.getUTCMonth() === todayKey)
+  const rows = s.months.map((m) => ({ label: f.month(m.month), profit: m.profit, cash: m.cash }))
+  const link = (tab: string, text: string) => (
+    <a href={`/projects/${p.id}?tab=${tab}`} className="link">
+      {text}
+    </a>
+  )
+
+  // 1. Окупність
+  const payback =
+    s.totalInvested === 0
+      ? { a: t('simple.payback.noInvest'), note: <>{link('funding', t('simple.payback.addInvest'))}</>, tone: 'neutral' as const }
+      : s.paybackMonth
+        ? {
+            a: f.month(s.paybackMonth),
+            note: t('simple.payback.yes', { months: f.plural(s.paybackMonths ?? 0, 'MONTH'), invested: f.money(s.totalInvested, c) }),
+            tone: 'good' as const,
+          }
+        : {
+            a: t('simple.payback.notYet'),
+            note: t('simple.payback.short', { amount: f.money(s.paybackShortfall, c), invested: f.money(s.totalInvested, c) }),
+            tone: 'bad' as const,
+          }
+
+  // 2. Кредити
+  const loans =
+    s.loans.length === 0
+      ? { a: t('simple.loans.none'), note: t('simple.loans.noneNote'), tone: 'neutral' as const }
+      : s.debtRemaining === 0
+        ? { a: t('simple.loans.paid'), note: t('simple.loans.paidNote', { date: f.month(s.debtFreeMonth!) }), tone: 'good' as const }
+        : {
+            a: f.month(s.debtFreeMonth!),
+            note: t('simple.loans.left', { amount: f.money(s.debtRemaining, c) }),
+            tone: 'neutral' as const,
+          }
+
+  // 3. Заробіток
+  const earn =
+    s.avgMonthlyProfit === null
+      ? { a: t('simple.earn.none'), note: <>{link('operations', t('simple.earn.add'))}</>, tone: 'neutral' as const }
+      : {
+          a: t('simple.earn.value', { amount: f.money(s.avgMonthlyProfit, c) }),
+          note: t('simple.earn.note', { months: f.plural(s.monthsWithIncome, 'MONTH') }),
+          tone: s.avgMonthlyProfit >= 0 ? ('good' as const) : ('bad' as const),
+        }
+
+  // 4. Гроші на рахунку
+  const cash = !s.hasFunding
+    ? { a: t('simple.cash.unknown'), note: <>{link('funding', t('simple.cash.addSources'))}</>, tone: 'neutral' as const }
+    : (s.minCash ?? 0) >= 0
+      ? { a: t('simple.cash.yes'), note: t('simple.cash.yesNote', { amount: f.money(s.minCash ?? 0, c), date: f.month(s.minCashMonth!) }), tone: 'good' as const }
+      : { a: t('simple.cash.no'), note: t('simple.cash.noNote', { amount: f.money(-(s.minCash ?? 0), c), date: f.month(s.minCashMonth!) }), tone: 'bad' as const }
+
+  return (
+    <div className="space-y-6">
+      <IncomeGapNotice a={a} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Answer q={t('simple.payback.q')} {...payback} />
+        <Answer q={t('simple.loans.q')} {...loans} />
+        <Answer q={t('simple.earn.q')} {...earn} />
+        <Answer q={t('simple.cash.q')} {...cash} />
+      </div>
+
+      <Card title={t(s.hasFunding ? 'simple.chart.title' : 'simple.chart.titleProfit')}>
+        <SimpleChart rows={rows} currency={c} showCash={s.hasFunding} todayIndex={todayIdx >= 0 ? todayIdx : null} />
+        <p className={`mt-2 text-xs leading-relaxed ${muted}`}>{t(s.hasFunding ? 'simple.chart.note' : 'simple.chart.noteProfit')}</p>
+      </Card>
+
+      {s.loans.length > 0 && (
+        <Card title={t('simple.loans.title')}>
+          <div className="-mx-5 -my-5 overflow-x-auto">
+            <table className="table tabular-nums">
+              <thead>
+                <tr>
+                  <th>{t('fin.f.name')}</th>
+                  <th className="text-right">{t('simple.col.amount')}</th>
+                  <th className="text-right">{t('fin.preview.payment')}</th>
+                  <th className="text-right">{t('fin.preview.interest')}</th>
+                  <th>{t('simple.col.until')}</th>
+                  <th className="text-right">{t('simple.col.left')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.loans.map((l) => (
+                  <tr key={l.name + l.firstPayment.toISOString()}>
+                    <td>{l.name}</td>
+                    <td className="text-right">{f.money(l.amount, c)}</td>
+                    <td className="text-right">{f.money(l.monthlyPayment, c)}</td>
+                    <td className="text-right">{f.money(l.totalInterest, c)}</td>
+                    <td className="whitespace-nowrap">{f.month(l.lastPayment)}</td>
+                    <td className={`text-right ${l.paidOff ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+                      {l.paidOff ? t('simple.loans.paidShort') : f.money(l.remaining, c)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <p className={`text-sm ${muted}`}>
+        {t('simple.more')} {link('analytics', t('simple.moreLink'))}
+      </p>
+    </div>
   )
 }
 
@@ -399,6 +543,7 @@ function Overview({ a }: { a: ProjectAnalytics }) {
   return (
     <div className="space-y-6">
       {noInvest && <NoInvestmentNotice projectId={a.project.id} />}
+      <IncomeGapNotice a={a} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={t('stat.income')} value={f.money(s.totalIncome, c)} info={t('stat.income.info')} />
         <Stat label={t('stat.expense')} value={f.money(s.totalExpense, c)} info={t('stat.expense.info')} />
@@ -461,10 +606,11 @@ function Overview({ a }: { a: ProjectAnalytics }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={t('chart.cashflow')}>
-          <CashFlowChart periods={s.periods} currency={c} />
+          <CashFlowChart periods={s.periods} currency={c} todayIndex={a.todayIndex} />
+          {a.todayIndex !== null && a.todayIndex < s.periods.length - 1 && <p className={`mt-2 text-xs ${muted}`}>{t('chart.planNote')}</p>}
         </Card>
         <Card title={t('chart.payback')}>
-          <PaybackChart periods={s.periods} currency={c} />
+          <PaybackChart periods={s.periods} currency={c} todayIndex={a.todayIndex} />
           <p className={`mt-2 text-xs ${muted}`}>{t('chart.paybackNote')}</p>
         </Card>
       </div>
@@ -525,6 +671,7 @@ function Risk({ a }: { a: ProjectAnalytics }) {
   return (
     <div className="space-y-6">
       {a.summary.totalInvestment === 0 && <NoInvestmentNotice projectId={p.id} />}
+      <IncomeGapNotice a={a} />
       <RiskPanel
       periods={a.summary.periods.map(({ income, expense, investment }) => ({ income, expense, investment }))}
       discountRate={p.discountRate}
@@ -577,6 +724,26 @@ function NoData({ projectId }: { projectId: string }) {
       </a>
       .
     </Empty>
+  )
+}
+
+/**
+ * Витрати внесено на довший строк, ніж доходи (наприклад, оренда на рік, а виручка — на 3 місяці).
+ * Тоді останні місяці рахуються без доходів і графіки «падають» — пояснюємо чому і що зробити.
+ */
+function IncomeGapNotice({ a }: { a: ProjectAnalytics }) {
+  const f = fmt()
+  const { t } = f
+  if (!a.lastCost) return null
+  const month = (d: string) => d.slice(0, 7)
+  if (a.lastIncome && month(a.lastIncome) >= month(a.lastCost)) return null
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+      {a.lastIncome ? t('plan.gap', { income: f.date(a.lastIncome), cost: f.date(a.lastCost) }) : t('plan.noIncome')}{' '}
+      <a href={`/projects/${a.project.id}?tab=operations`} className="font-medium underline underline-offset-2">
+        {t('plan.gapLink')}
+      </a>
+    </div>
   )
 }
 

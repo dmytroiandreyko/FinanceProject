@@ -85,7 +85,7 @@ export const financingSchema = z
   .object({
     projectId: id,
     itemId: z.preprocess((v) => (v === '' ? undefined : v), id.optional()),
-    kind: z.enum(['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING', 'EQUIPMENT', 'RENT', 'OTHER']),
+    kind: z.enum(['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING', 'OTHER_SOURCE', 'EQUIPMENT', 'RENT', 'OTHER']),
     /** порожня назва — підставляється назва типу */
     name: trimmed(100).default(''),
     amount: z.coerce

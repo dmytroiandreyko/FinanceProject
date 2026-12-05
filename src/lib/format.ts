@@ -37,6 +37,9 @@ export function createFormat(locale: Locale) {
       const d = typeof value === 'string' ? new Date(value) : value
       return d.toLocaleDateString(loc, { timeZone: 'UTC' })
     },
+    /** «квітень 2026», «April 2026» */
+    month: (value: Date) =>
+      value.toLocaleDateString(loc, { month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/\s*р\.$/, ''),
     dateTime: (value: Date) => value.toLocaleString(loc, { timeZone: 'Europe/Kyiv' }),
   }
 }
