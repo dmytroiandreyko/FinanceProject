@@ -17,9 +17,20 @@ describe('simpleOverview', () => {
     const s = simpleOverview(ops, [], d('2026-12-01'))
     expect(s.totalInvested).toBe(100000)
     expect(s.paybackMonth?.toISOString().slice(0, 7)).toBe('2026-04')
-    expect(s.paybackMonths).toBe(4)
+    expect(s.paybackMonths).toBe(3) // січень → квітень
     expect(s.avgMonthlyProfit).toBe(30000)
     expect(s.hasFunding).toBe(false)
+  })
+
+  it('дохід раз на квартал — середній прибуток ділиться на всі місяці між доходами', () => {
+    const ops: SimpleOperation[] = [
+      { date: d('2026-01-10'), type: 'INCOME', amount: 90000 },
+      { date: d('2026-04-10'), type: 'INCOME', amount: 90000 },
+      { date: d('2026-07-10'), type: 'INCOME', amount: 90000 },
+    ]
+    const s = simpleOverview(ops, [])
+    expect(s.monthsWithIncome).toBe(7)
+    expect(s.avgMonthlyProfit).toBeCloseTo(270000 / 7, 2)
   })
 
   it('ще не окупився — показує, скільки бракує', () => {

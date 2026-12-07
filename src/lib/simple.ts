@@ -46,12 +46,13 @@ export type SimpleOverview = {
   totalInvested: number
   /** місяць, у якому накопичений прибуток уперше перекрив вкладене; null — ще не окупився */
   paybackMonth: Date | null
-  /** скільки місяців від першого вкладення до окупності */
+  /** скільки місяців минуло від місяця першого вкладення до місяця окупності */
   paybackMonths: number | null
   /** скільки ще бракує до окупності (якщо не окупився) */
   paybackShortfall: number
-  /** середній прибуток на місяць за місяці з доходами */
+  /** середній прибуток на місяць — від першого до останнього місяця з доходами (включно з місяцями без доходу) */
   avgMonthlyProfit: number | null
+  /** скільки місяців бізнес працює (від першого до останнього доходу) */
   monthsWithIncome: number
   loans: SimpleLoan[]
   /** коли буде повернено останній кредит */
@@ -146,7 +147,10 @@ export function simpleOverview(ops: SimpleOperation[], financing: FinancingItemD
   const firstInvestIdx = months.findIndex((m) => m.investment > 0)
   const lastCumulative = months.at(-1)!.cumulative
 
-  const incomeMonths = months.filter((m) => m.income > 0)
+  // Якщо дохід вноситься раз на квартал, середнє рахуємо по всіх місяцях між першим і останнім доходом
+  const firstIncome = months.findIndex((m) => m.income > 0)
+  const lastIncome = months.findLastIndex((m) => m.income > 0)
+  const workMonths = firstIncome < 0 ? [] : months.slice(firstIncome, lastIncome + 1)
   const loans: SimpleLoan[] = schedules.map(({ item, s }) => {
     const lastRow = s.rows.at(-1)!
     const paidRows = s.rows.filter((r) => r.date <= today)
@@ -173,10 +177,10 @@ export function simpleOverview(ops: SimpleOperation[], financing: FinancingItemD
     months,
     totalInvested,
     paybackMonth: paybackIdx === null ? null : months[paybackIdx].month,
-    paybackMonths: paybackIdx === null ? null : paybackIdx - Math.max(0, firstInvestIdx) + 1,
+    paybackMonths: paybackIdx === null ? null : Math.max(1, paybackIdx - Math.max(0, firstInvestIdx)),
     paybackShortfall: paybackIdx === null && totalInvested > 0 ? round2(Math.max(0, -lastCumulative)) : 0,
-    avgMonthlyProfit: incomeMonths.length ? round2(incomeMonths.reduce((s, m) => s + m.profit, 0) / incomeMonths.length) : null,
-    monthsWithIncome: incomeMonths.length,
+    avgMonthlyProfit: workMonths.length ? round2(workMonths.reduce((s, m) => s + m.profit, 0) / workMonths.length) : null,
+    monthsWithIncome: workMonths.length,
     loans,
     debtFreeMonth: lastPayments.length ? monthStart(new Date(Math.max(...lastPayments))) : null,
     debtRemaining: round2(loans.reduce((s, l) => s + l.remaining, 0)),

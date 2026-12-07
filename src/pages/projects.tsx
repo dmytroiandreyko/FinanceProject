@@ -4,10 +4,11 @@ import { CashFlowChart, CategoryChart, PaybackChart, SimpleChart } from '../comp
 import { FinancingForm } from '../components/financing-form.tsx'
 import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
+import { OpsFilter } from '../components/ops-filter.tsx'
 import { RiskPanel } from '../components/risk.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
 import type { DictKey } from '../i18n/index.ts'
-import { categoryLabel, visibleCategoriesWhere } from '../lib/category.ts'
+import { categoryLabel, sortCategories, visibleCategoriesWhere } from '../lib/category.ts'
 import type { Periodicity } from '../lib/finance.ts'
 import { isSource, itemSchedule, monthlyDepreciation, sourceAmount, upfrontNeed } from '../lib/financing.ts'
 import { periodicitySchema } from '../lib/schemas.ts'
@@ -37,7 +38,18 @@ function ProjectCards({ items, cols = 'md:grid-cols-2 xl:grid-cols-3' }: { items
   const { t } = f
   return (
     <div className={`grid gap-4 ${cols}`}>
-      {items.map(({ project: p, summary: s, operations }) => (
+      {items.map(({ project: p, summary: s, simple, operations }) => {
+        const now = new Date()
+        const badge =
+          simple.totalInvested === 0
+            ? { tone: 'slate' as const, text: t('projects.badge.noInvest') }
+            : simple.paybackMonth === null
+              ? { tone: 'red' as const, text: t('projects.badge.never') }
+              : simple.paybackMonth <= now
+                ? { tone: 'green' as const, text: t('projects.badge.paid') }
+                : { tone: 'amber' as const, text: t('projects.badge.will', { month: f.month(simple.paybackMonth) }) }
+        const perMonth = simple.avgMonthlyProfit
+        return (
         <a
           key={p.id}
           href={`/projects/${p.id}`}
@@ -45,12 +57,14 @@ function ProjectCards({ items, cols = 'md:grid-cols-2 xl:grid-cols-3' }: { items
         >
           <div className="flex items-start justify-between gap-3">
             <h3 className={`font-display text-lg leading-snug font-semibold ${heading} group-hover:underline group-hover:decoration-slate-400 group-hover:underline-offset-4`}>{p.name}</h3>
-            <Badge tone={s.npv >= 0 ? 'green' : 'red'}>{s.npv >= 0 ? t('projects.profitable') : t('projects.unprofitable')}</Badge>
+            <Badge tone={badge.tone}>{badge.text}</Badge>
           </div>
           {p.description && <p className={`mt-1 line-clamp-2 text-sm ${muted}`}>{p.description}</p>}
           <div className="mt-5">
-            <div className={`text-xs ${muted}`}>NPV</div>
-            <div className={`font-display text-2xl font-semibold tabular-nums ${s.npv < 0 ? 'text-red-700 dark:text-red-400' : heading}`}>{f.money(s.npv, p.currency)}</div>
+            <div className={`text-xs ${muted}`}>{t('projects.perMonth')}</div>
+            <div className={`font-display text-2xl font-semibold tabular-nums ${perMonth !== null && perMonth < 0 ? 'text-red-700 dark:text-red-400' : heading}`}>
+              {perMonth === null ? '—' : f.money(perMonth, p.currency)}
+            </div>
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
             <div>
@@ -58,15 +72,18 @@ function ProjectCards({ items, cols = 'md:grid-cols-2 xl:grid-cols-3' }: { items
               <dd className="tabular-nums">{f.money(s.profit, p.currency)}</dd>
             </div>
             <div>
-              <dt className={`text-xs ${muted}`}>IRR</dt>
-              <dd className="tabular-nums">{f.pct(s.irr)}</dd>
+              <dt className={`text-xs ${muted}`}>{t('projects.payback')}</dt>
+              <dd className="tabular-nums">
+                {simple.paybackMonths === null ? '—' : t('projects.paybackIn', { months: f.plural(simple.paybackMonths, 'MONTH') })}
+              </dd>
             </div>
           </dl>
           <p className="mt-auto pt-4 text-xs text-slate-500 dark:text-slate-500">
             {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('projects.ops', { n: operations.length })}
           </p>
         </a>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -84,7 +101,8 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
       include: { project: { select: { name: true, currency: true, id: true } }, category: { select: { name: true, nameEn: true } } },
     }),
   ])
-  const positive = items.filter((i) => i.summary.npv >= 0).length
+  const withInvest = items.filter((i) => i.simple.totalInvested > 0)
+  const positive = withInvest.filter((i) => i.simple.paybackMonth !== null && i.simple.paybackMonth <= new Date()).length
   const totalOps = items.reduce((s, i) => s + i.operations.length, 0)
 
   return (
@@ -102,7 +120,7 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
         <Stat label={t('dash.projects')} value={String(items.length)} />
         <Stat
           label={t('dash.positive')}
-          value={t('dash.positiveOf', { n: positive, total: items.length })}
+          value={withInvest.length ? t('dash.positiveOf', { n: positive, total: withInvest.length }) : '—'}
           tone={positive > 0 ? 'good' : 'neutral'}
           hint={t('dash.positiveHint')}
         />
@@ -343,13 +361,13 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       {p.description && <p className="-mt-3 mb-6 max-w-3xl text-sm text-slate-600 dark:text-slate-400">{p.description}</p>}
 
       <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-slate-300 dark:border-slate-800">
-      <nav className="flex gap-6" aria-label={t('project.tabs')}>
+      <nav className="flex max-w-full gap-6 overflow-x-auto whitespace-nowrap [scrollbar-width:none]" aria-label={t('project.tabs')}>
         {visibleTabs.map(([k, key]) => (
           <a
             key={k}
             href={`/projects/${id}?tab=${k}${period.success ? `&period=${period.data}` : ''}`}
             aria-current={tab === k ? 'page' : undefined}
-            className={`-mb-px border-b-2 py-2.5 text-sm ${
+            className={`shrink-0 border-b-2 py-2.5 text-sm ${
               tab === k
                 ? 'border-slate-900 font-medium text-slate-900 dark:border-slate-100 dark:text-slate-50'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -365,13 +383,16 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       {tab === 'overview' && <Simple a={a} />}
       {tab === 'analytics' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
-      {tab === 'funding' && <Funding a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} itemId={url.searchParams.get('item')} />}
+      {tab === 'funding' && (
+        <Funding a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} editOpId={url.searchParams.get('editOp')} itemId={url.searchParams.get('item')} />
+      )}
       {tab === 'operations' && (
         <Operations
           a={a}
           isOwner={isOwner}
           editId={url.searchParams.get('edit')}
           page={Math.max(1, Number(url.searchParams.get('page')) || 1)}
+          filter={{ type: url.searchParams.get('type') ?? '', month: url.searchParams.get('month') ?? '', cat: url.searchParams.get('cat') ?? '' }}
         />
       )}
       {tab === 'access' && isOwner && <Access projectId={id} />}
@@ -762,30 +783,71 @@ function NoInvestmentNotice({ projectId }: { projectId: string }) {
 
 const OPS_PAGE = 50
 
-async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; page: number }) {
+/** Категорії для форми: найуживаніші в проєкті — першими, «Інше» — в кінці */
+async function loadFormCategories(a: ProjectAnalytics, types: ('INCOME' | 'EXPENSE' | 'INVESTMENT')[], locale: 'uk' | 'en') {
+  const usage = new Map<string, number>()
+  for (const o of a.operations) if (!o.item) usage.set(o.categoryId, (usage.get(o.categoryId) ?? 0) + 1)
+  const list = await db.category.findMany({
+    where: { isActive: true, type: { in: types }, ...visibleCategoriesWhere(a.project.ownerId) },
+    select: { id: true, name: true, nameEn: true, type: true },
+  })
+  return sortCategories(
+    list.map((c) => ({ id: c.id, type: c.type, name: categoryLabel(c, locale) })),
+    usage,
+    locale,
+  )
+}
+
+type OpsFilterValue = { type: string; month: string; cat: string }
+
+async function Operations({
+  a,
+  isOwner,
+  editId,
+  page,
+  filter,
+}: {
+  a: ProjectAnalytics
+  isOwner: boolean
+  editId: string | null
+  page: number
+  filter: OpsFilterValue
+}) {
   const f = fmt()
   const { t } = f
   const p = a.project
   const types = ['INCOME', 'EXPENSE'] as const
-  const list = a.operations.filter((o) => o.type !== 'INVESTMENT')
+  const all = a.operations.filter((o) => o.type !== 'INVESTMENT')
   const seriesSize = new Map<string, number>()
-  for (const o of list) if (o.seriesId) seriesSize.set(o.seriesId, (seriesSize.get(o.seriesId) ?? 0) + 1)
+  for (const o of all) if (o.seriesId) seriesSize.set(o.seriesId, (seriesSize.get(o.seriesId) ?? 0) + 1)
+
+  // Фільтр: тип, місяць (РРРР-ММ), категорія
+  const list = all.filter(
+    (o) => (!filter.type || o.type === filter.type) && (!filter.month || o.date.startsWith(filter.month)) && (!filter.cat || o.categoryId === filter.cat),
+  )
+  const filtered = list.length !== all.length
+  const monthOptions = [...new Set(all.map((o) => o.date.slice(0, 7)))]
+    .sort()
+    .reverse()
+    .map((m) => ({ value: m, label: f.month(new Date(m + '-01T00:00:00Z')) }))
+  const catOptions = [...new Map(all.map((o) => [o.categoryId, { value: o.categoryId, label: o.category, type: o.type as string }])).values()].sort((x, y) =>
+    x.label.localeCompare(y.label, f.locale),
+  )
+
   const pages = Math.max(1, Math.ceil(list.length / OPS_PAGE))
   const current = Math.min(page, pages)
   const rows = list.slice((current - 1) * OPS_PAGE, current * OPS_PAGE)
-  const base = `/projects/${p.id}?tab=operations`
+  const tabBase = `/projects/${p.id}?tab=operations`
+  const filterQuery = (['type', 'month', 'cat'] as const)
+    .filter((k) => filter[k])
+    .map((k) => `&${k}=${encodeURIComponent(filter[k])}`)
+    .join('')
+  const base = tabBase + filterQuery
   const pageHref = (n: number) => `${base}&page=${n}`
-  const categories = isOwner
-    ? (
-        await db.category.findMany({
-          where: { isActive: true, type: { in: [...types] }, ...visibleCategoriesWhere(p.ownerId) },
-          select: { id: true, name: true, nameEn: true, type: true },
-        })
-      )
-        .map((c) => ({ id: c.id, type: c.type, name: categoryLabel(c, f.locale) }))
-        .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, f.locale))
-    : []
-  const editing = editId ? list.find((o) => o.id === editId && !o.item) : undefined
+  const categories = isOwner ? await loadFormCategories(a, [...types], f.locale) : []
+  const editing = editId ? all.find((o) => o.id === editId && !o.item) : undefined
+  // Колонка «у валюті проєкту» потрібна лише тоді, коли є операції в іншій валюті
+  const foreign = all.some((o) => o.currency !== p.currency)
   const typeTone = { INCOME: 'income', EXPENSE: 'expense', INVESTMENT: 'investment' } as const
 
   return (
@@ -793,7 +855,7 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
       <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('ops.explain')}</p>
       <div className="grid gap-6 lg:grid-cols-3">
         {isOwner && (
-          <div className="lg:order-2">
+          <div className="min-w-0 lg:order-2">
             <Card
               title={editing ? t('ops.editTitle') : t('ops.new')}
               actions={
@@ -808,8 +870,14 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
             </Card>
           </div>
         )}
-        <div className={isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}>
-          <Card title={t('ops.title', { n: list.length })}>
+        <div className={`min-w-0 ${isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+          <Card title={t('ops.title', { n: all.length })}>
+            {all.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <OpsFilter base={tabBase} type={filter.type} month={filter.month} cat={filter.cat} months={monthOptions} categories={catOptions} />
+                {filtered && <span className={`text-xs ${muted}`}>{t('filter.found', { n: list.length })}</span>}
+              </div>
+            )}
             {list.length === 0 ? (
               <p className={`text-sm ${muted}`}>{t('ops.none')}</p>
             ) : (
@@ -821,7 +889,7 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
                       <th>{t('col.type')}</th>
                       <th>{t('col.category')}</th>
                       <th className="text-right">{t('col.amount')}</th>
-                      <th className="text-right">{t('col.amountBase')}</th>
+                      {foreign && <th className="text-right">{t('col.amountBase')}</th>}
                       {isOwner && <th />}
                     </tr>
                   </thead>
@@ -847,12 +915,14 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
                           )}
                         </td>
                         <td className="text-right whitespace-nowrap tabular-nums">{f.money(o.amount, o.currency)}</td>
-                        <td className="text-right whitespace-nowrap tabular-nums">
-                          {f.money(o.amountBase, p.currency)}
-                          {o.currency !== p.currency && (
-                            <div className="text-xs text-slate-400 dark:text-slate-500">{t('ops.rate', { rate: f.num(o.exchangeRate, 4) })}</div>
-                          )}
-                        </td>
+                        {foreign && (
+                          <td className="text-right whitespace-nowrap tabular-nums">
+                            {f.money(o.amountBase, p.currency)}
+                            {o.currency !== p.currency && (
+                              <div className="text-xs text-slate-400 dark:text-slate-500">{t('ops.rate', { rate: f.num(o.exchangeRate, 4) })}</div>
+                            )}
+                          </td>
+                        )}
                         {isOwner && (
                           <td className="text-right whitespace-nowrap">
                             {!o.item && (
@@ -899,7 +969,19 @@ async function Operations({ a, isOwner, editId, page }: { a: ProjectAnalytics; i
 
 // ---------------------------------------------------------------- фінансування
 
-function Funding({ a, isOwner, editId, itemId }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null; itemId: string | null }) {
+async function Funding({
+  a,
+  isOwner,
+  editId,
+  editOpId,
+  itemId,
+}: {
+  a: ProjectAnalytics
+  isOwner: boolean
+  editId: string | null
+  editOpId: string | null
+  itemId: string | null
+}) {
   const f = fmt()
   const { t } = f
   const p = a.project
@@ -917,6 +999,9 @@ function Funding({ a, isOwner, editId, itemId }: { a: ProjectAnalytics; isOwner:
   const totalInterest = a.financing.reduce((s, x) => s + (itemSchedule(x)?.totalInterest ?? 0), 0)
 
   const editing = editId ? a.financing.find((x) => x.id === editId) : undefined
+  // Вкладення, внесене вручну (як операція), редагується звичайною формою операції
+  const editingOp = editOpId ? manual.find((o) => o.id === editOpId) : undefined
+  const investCategories = editingOp ? await loadFormCategories(a, ['INVESTMENT'], f.locale) : []
   const selected = itemId ? a.financing.find((x) => x.id === itemId) : undefined
   const schedule = selected ? itemSchedule(selected) : null
 
@@ -980,38 +1065,53 @@ function Funding({ a, isOwner, editId, itemId }: { a: ProjectAnalytics; isOwner:
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={t('fin.total.sources')} value={f.money(totalSources, c)} hint={t('fin.total.sourcesHint')} />
         <Stat label={t('fin.total.needs')} value={f.money(totalNeeds, c)} hint={t('fin.total.needsHint')} />
-        <Stat
-          label={balance >= 0 ? t('fin.total.left') : t('fin.total.short')}
-          value={f.money(Math.abs(balance), c)}
-          tone={balance >= 0 ? 'good' : 'bad'}
-          hint={t('fin.total.balanceHint')}
-        />
+        {sources.length === 0 ? (
+          <Stat label={t('fin.total.noSources')} value="—" hint={t('fin.total.noSourcesHint')} />
+        ) : (
+          <Stat
+            label={balance >= 0 ? t('fin.total.left') : t('fin.total.short')}
+            value={f.money(Math.abs(balance), c)}
+            tone={balance >= 0 ? 'good' : 'bad'}
+            hint={t('fin.total.balanceHint')}
+          />
+        )}
         <Stat label={t('fin.total.interest')} value={f.money(totalInterest, c)} hint={t('fin.total.interestHint')} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {isOwner && (
-          <div className="lg:order-2">
+          <div className="min-w-0 lg:order-2">
             <Card
-              title={editing ? t('fin.edit') : t('fin.new')}
+              title={editingOp ? t('fin.editInvest') : editing ? t('fin.edit') : t('fin.new')}
               actions={
-                editing && (
+                (editing || editingOp) && (
                   <a href={base} className="link text-xs">
                     {t('common.cancel')}
                   </a>
                 )
               }
             >
-              <FinancingForm
-                key={editing?.id ?? 'new'}
-                projectId={p.id}
-                currency={c}
-                item={editing && { ...editing, date: editing.date.toISOString().slice(0, 10) }}
-              />
+              {editingOp ? (
+                <OperationForm
+                  key={editingOp.id}
+                  projectId={p.id}
+                  projectCurrency={c}
+                  categories={investCategories}
+                  types={['INVESTMENT']}
+                  operation={editingOp}
+                />
+              ) : (
+                <FinancingForm
+                  key={editing?.id ?? 'new'}
+                  projectId={p.id}
+                  currency={c}
+                  item={editing && { ...editing, date: editing.date.toISOString().slice(0, 10) }}
+                />
+              )}
             </Card>
           </div>
         )}
-        <div className={`space-y-6 ${isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+        <div className={`min-w-0 space-y-6 ${isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
           <Card title={t('fin.sources')}>
             {sources.length === 0 ? (
               <p className={`text-sm ${muted}`}>{t('fin.sourcesEmpty')}</p>
@@ -1032,7 +1132,10 @@ function Funding({ a, isOwner, editId, itemId }: { a: ProjectAnalytics; isOwner:
                   <Row key={x.id} x={x} amount={x.amount} />
                 ))}
                 {manual.map((o) => (
-                  <li key={o.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
+                  <li
+                    key={o.id}
+                    className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 ${o.id === editOpId ? '-mx-5 bg-indigo-50 px-5 dark:bg-indigo-500/15' : ''}`}
+                  >
                     <div className="min-w-0">
                       <div className="font-medium text-slate-900 dark:text-slate-100">{o.description || o.category}</div>
                       <div className={`text-xs ${muted}`}>
@@ -1041,7 +1144,14 @@ function Funding({ a, isOwner, editId, itemId }: { a: ProjectAnalytics; isOwner:
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className="mr-2 font-medium tabular-nums">{f.money(o.amountBase, c)}</span>
-                      {isOwner && <DeleteOperationButton projectId={p.id} operationId={o.id} />}
+                      {isOwner && (
+                        <>
+                          <a href={`${base}&editOp=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
+                            {t('common.edit')}
+                          </a>
+                          <DeleteOperationButton projectId={p.id} operationId={o.id} />
+                        </>
+                      )}
                     </div>
                   </li>
                 ))}

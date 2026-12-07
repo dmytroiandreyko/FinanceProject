@@ -115,7 +115,7 @@ export function UserMenu({ user, locale, theme: initialTheme }: { user: MenuUser
             <span className="grid h-7 w-7 place-items-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200" aria-hidden="true">
               {user.name.trim().charAt(0).toUpperCase()}
             </span>
-            <span className="max-w-40 truncate">{user.name}</span>
+            <span className="hidden max-w-40 truncate sm:inline">{user.name}</span>
           </>
         ) : (
           <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">

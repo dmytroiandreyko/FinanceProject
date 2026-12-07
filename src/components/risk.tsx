@@ -41,7 +41,7 @@ function NumInput({
 }) {
   const [text, setText] = useState(String(value))
   return (
-    <label className="block">
+    <label className="relative block">
       <span className="sr-only">{label}</span>
       <span className="relative block">
         <input

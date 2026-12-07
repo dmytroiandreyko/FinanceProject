@@ -232,7 +232,8 @@ export function analyze(
 
   const flows = periods.map((p) => p.net)
   const npvValue = npv(periodRate, flows)
-  const irrPeriod = irr(flows)
+  // Без вкладень IRR не має змісту (виходять тисячі відсотків) — не показуємо його
+  const irrPeriod = totalInvestment > 0 ? irr(flows) : null
 
   // PI = PV(операційних потоків) / PV(інвестицій)
   const pvOperating = periods.reduce((s, p) => s + (p.income - p.expense) * p.discountFactor, 0)

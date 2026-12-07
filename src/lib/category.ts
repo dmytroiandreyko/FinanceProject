@@ -10,3 +10,19 @@ export const visibleCategoriesWhere = (ownerId: string) => ({ OR: [{ ownerId: nu
 export function categoryLabel(c: { name: string; nameEn: string }, locale: Locale): string {
   return locale === 'en' && c.nameEn ? c.nameEn : c.name
 }
+
+const isOther = (name: string) => /^(інш|other)/i.test(name.trim())
+
+/**
+ * Порядок категорій у формі: спершу ті, що найчастіше вживаються в проєкті,
+ * далі за алфавітом, а «Інше…» — завжди в кінці.
+ */
+export function sortCategories<T extends { id: string; name: string; type: string }>(list: T[], usage: Map<string, number>, locale: Locale): T[] {
+  return [...list].sort(
+    (a, b) =>
+      a.type.localeCompare(b.type) ||
+      Number(isOther(a.name)) - Number(isOther(b.name)) ||
+      (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) ||
+      a.name.localeCompare(b.name, locale),
+  )
+}

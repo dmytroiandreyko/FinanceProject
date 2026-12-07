@@ -50,7 +50,7 @@ export async function getCurrentRates(): Promise<{ cc: string; rate: number; dat
   try {
     const data = (await fetchJson(`${BASE()}/exchange?json`)) as { cc: string; rate: number; exchangedate: string }[]
     return data
-      .filter((r) => ['USD', 'EUR', 'PLN', 'GBP'].includes(r.cc))
+      .filter((r) => ['USD', 'EUR'].includes(r.cc))
       .map((r) => ({ cc: r.cc, rate: r.rate, date: r.exchangedate }))
   } catch {
     return null

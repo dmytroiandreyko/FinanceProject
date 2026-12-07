@@ -77,7 +77,7 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
     pvOperating += op * df
     pvInvest += inv * df
   }
-  const irrPeriod = irr(flows)
+  const irrPeriod = pvInvest > 0 ? irr(flows) : null
   const dpp = discountedPayback(discounted)
   return {
     npv: npv(r, flows),
