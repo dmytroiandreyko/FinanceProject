@@ -4,3 +4,11 @@ dist
 src/generated
 *.log
 .idea/workspace.xml
+
+# секрети та локальні налаштування
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+.idea/

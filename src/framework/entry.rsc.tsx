@@ -25,7 +25,29 @@ export type RscPayload = {
   redirect?: string
 }
 
-export default { fetch: handler }
+export default { fetch: secureHandler }
+
+/** Заголовки безпеки для всіх відповідей: заборона вбудовування у фрейми, MIME-sniffing, витоку Referer */
+const SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'cross-origin-opener-policy': 'same-origin',
+}
+
+async function secureHandler(request: Request): Promise<Response> {
+  const res = await handler(request)
+  try {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!res.headers.has(k)) res.headers.set(k, v)
+    return res
+  } catch {
+    // заголовки незмінні (наприклад, відповідь з fetch) — копіюємо відповідь
+    const copy = new Response(res.body, res)
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!copy.headers.has(k)) copy.headers.set(k, v)
+    return copy
+  }
+}
 
 function clientIp(request: Request): string | null {
   return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || null

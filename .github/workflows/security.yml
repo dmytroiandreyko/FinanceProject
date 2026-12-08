@@ -1,0 +1,41 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1' # щопонеділка — нові CVE з'являються і без змін у коді
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: Dependency scanning (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install from lockfile
+        run: npm ci
+      - name: Known vulnerabilities (CVE)
+        run: npm audit --audit-level=moderate
+      - name: Registry signatures and provenance
+        run: npm audit signatures
+
+  secrets:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # уся історія, а не лише останній коміт
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Scan working tree and git history
+        run: node scripts/scan-secrets.mjs --history

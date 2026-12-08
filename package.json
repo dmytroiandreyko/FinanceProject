@@ -13,7 +13,11 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "security:audit": "npm audit --audit-level=moderate",
+    "security:secrets": "node scripts/scan-secrets.mjs",
+    "security:secrets:history": "node scripts/scan-secrets.mjs --history",
+    "security": "npm run security:audit && npm run security:secrets:history"
   },
   "license": "UNLICENSED",
   "type": "module",
@@ -50,5 +54,12 @@
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "effect": "^3.22.1",
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver": "^7.0.1",
+    "glob": "^14.0.6"
+  }
 }
