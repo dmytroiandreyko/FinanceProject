@@ -14,9 +14,12 @@ jobs:
   dependencies:
     name: Dependency scanning (npm audit)
     runs-on: ubuntu-latest
+    env:
+      # prisma generate (postinstall) лише читає схему, до БД не під'єднується
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finproject
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -31,10 +34,10 @@ jobs:
     name: Secret scanning
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # уся історія, а не лише останній коміт
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Scan working tree and git history
