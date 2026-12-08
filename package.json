@@ -29,7 +29,7 @@
     "@vitejs/plugin-rsc": "^0.5.41",
     "exceljs": "^4.4.0",
     "nodemailer": "^10.6.2",
-    "pdfmake": "^0.2.23",
+    "pdfmake": "^0.3.16",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
