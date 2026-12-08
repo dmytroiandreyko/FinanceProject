@@ -7,18 +7,22 @@ import { fmt } from './i18n.ts'
 
 const require = createRequire(import.meta.url)
 
-type PdfPrinterCtor = new (fonts: Record<string, Record<string, Buffer>>) => {
-  createPdfKitDocument(def: unknown): NodeJS.ReadableStream & { end(): void }
+/** Серверний API pdfmake 0.3: один екземпляр, шрифти задаються один раз, документ віддає Buffer */
+type PdfMake = {
+  setFonts(fonts: Record<string, Record<string, Buffer>>): void
+  setUrlAccessPolicy(allow: (url: string) => boolean): void
+  setLocalAccessPolicy(allow: (path: string) => boolean): void
+  createPdf(def: unknown): { getBuffer(): Promise<Buffer> }
 }
 
-let printer: InstanceType<PdfPrinterCtor> | null = null
-function getPrinter() {
-  if (printer) return printer
-  const PdfPrinter = require('pdfmake') as PdfPrinterCtor
+let pdfMake: PdfMake | null = null
+function getPdfMake(): PdfMake {
+  if (pdfMake) return pdfMake
+  const pm = require('pdfmake') as PdfMake
   // шрифт Roboto з пакета pdfmake підтримує кирилицю
   const vfs = require('pdfmake/build/vfs_fonts.js') as Record<string, string>
   const font = (name: string) => Buffer.from(vfs[name], 'base64')
-  printer = new PdfPrinter({
+  pm.setFonts({
     Roboto: {
       normal: font('Roboto-Regular.ttf'),
       bold: font('Roboto-Medium.ttf'),
@@ -26,7 +30,11 @@ function getPrinter() {
       bolditalics: font('Roboto-MediumItalic.ttf'),
     },
   })
-  return printer
+  // звіт не підвантажує зовнішніх ресурсів: забороняємо доступ до мережі та файлової системи (захист від SSRF і читання файлів)
+  pm.setUrlAccessPolicy(() => false)
+  pm.setLocalAccessPolicy(() => false)
+  pdfMake = pm
+  return pm
 }
 
 /** Звіти формуються мовою користувача, що їх завантажує */
@@ -125,14 +133,7 @@ export async function buildPdf(a: ProjectAnalytics): Promise<Buffer> {
     ],
   }
 
-  const doc = getPrinter().createPdfKitDocument(def)
-  const chunks: Buffer[] = []
-  return new Promise((resolve, reject) => {
-    doc.on('data', (c: Buffer) => chunks.push(c))
-    doc.on('end', () => resolve(Buffer.concat(chunks)))
-    doc.on('error', reject)
-    doc.end()
-  })
+  return getPdfMake().createPdf(def).getBuffer()
 }
 
 export async function buildXlsx(a: ProjectAnalytics): Promise<Buffer> {
