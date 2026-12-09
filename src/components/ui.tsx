@@ -1,6 +1,6 @@
 import type React from 'react'
 
-/** Серверні UI-примітиви (без стану) */
+/** Server UI primitives (stateless) */
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: React.ReactNode; actions?: React.ReactNode }) {
   return (
@@ -38,9 +38,9 @@ export function Stat({
   label: string
   value: string
   hint?: string
-  /** пояснення показника — з'являється над карткою при наведенні або фокусі */
+  /** indicator explanation, shown above the card on hover or focus */
   info?: string
-  /** колір картки: good — бірюза, bad — персик, info — лаванда */
+  /** card color: good is teal, bad is peach, info is lilac */
   tone?: 'neutral' | 'good' | 'bad' | 'info'
 }) {
   const icon = tone === 'good' ? '▲' : tone === 'bad' ? '▼' : null
@@ -101,7 +101,7 @@ export function Badge({
     green: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
     red: 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400',
     amber: 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300',
-    // кольори типів операцій — ті самі, що на графіках
+    // operation type colors match the charts
     income: 'bg-indigo-50 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300',
     expense: 'bg-peach-50 text-peach-700 dark:bg-peach-500/15 dark:text-peach-300',
     investment: 'bg-lilac-50 text-lilac-700 dark:bg-lilac-500/15 dark:text-lilac-300',

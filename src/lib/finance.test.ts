@@ -49,7 +49,7 @@ describe('ставки', () => {
 
 describe('discountedPayback', () => {
   it('інтерполює всередині періоду', () => {
-    // кумулятивно: -1000, -500, 0 → окупність рівно у кінці періоду 2
+    // cumulative: -1000, -500, 0 → payback exactly at the end of period 2
     expect(discountedPayback([-1000, 500, 500])).toBe(2)
     // -1000, -400, +200 → 1 + 400/600
     expect(discountedPayback([-1000, 600, 600])).toBeCloseTo(1 + 400 / 600, 10)

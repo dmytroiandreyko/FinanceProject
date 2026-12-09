@@ -5,7 +5,7 @@ src/generated
 *.log
 .idea/workspace.xml
 
-# секрети та локальні налаштування
+# secrets and local settings
 .env.*
 !.env.example
 *.pem

@@ -7,8 +7,8 @@ import { db } from '../server/db.ts'
 import { fmt } from '../server/i18n.ts'
 
 /**
- * Адміністративні сторінки. Запити свідомо не вибирають жодних фінансових
- * полів (суми операцій, показники проєктів) — адміністратор їх не бачить.
+ * Admin pages. Queries deliberately select no financial
+ * fields (operation amounts, project indicators): the admin never sees them.
  */
 
 const muted = 'text-slate-500 dark:text-slate-400'

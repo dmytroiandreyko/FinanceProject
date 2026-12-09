@@ -1,7 +1,7 @@
 /**
- * Логотип Forecasta: пласкa «F» на темно-зеленому квадраті. Верхня перекладина
- * злітає вгору трендовою кривою, і з неї вилітають монети.
- * Без градієнтів і обведень — читається і в шапці, і як favicon 16 px.
+ * Forecasta logo: a flat "F" on a dark teal square. The top bar
+ * rises as a trend curve with coins flying off it.
+ * No gradients or outlines, so it reads both in the header and as a 16 px favicon.
  */
 export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="12" fill="#1b6b62"/>

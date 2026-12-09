@@ -1,12 +1,12 @@
 /**
- * Аналіз ризиків проєкту: сценарії «що, якщо», аналіз чутливості NPV
- * та імітаційне моделювання Монте-Карло. Чисті функції без доступу до БД.
+ * Project risk analysis: what-if scenarios, NPV sensitivity analysis
+ * and Monte Carlo simulation. Pure functions with no DB access.
  *
- * Базою слугують потоки за періодами (доходи, витрати, інвестиції), уже
- * агреговані модулем finance.ts. Зміни задаються у відсотках до бази:
- *   income' = income · (1 + Δ_income / 100) і т. д.
- * Ставка дисконтування змінюється в процентних пунктах (сценарії, Монте-Карло)
- * або відносно (аналіз чутливості, щоб усі чинники мали однакову шкалу ±Δ %).
+ * The base is the per-period flows (income, expenses, investments) already
+ * aggregated by finance.ts. Changes are given as percentages of the base:
+ *   income' = income · (1 + Δ_income / 100), etc.
+ * The discount rate changes in percentage points (scenarios, Monte Carlo)
+ * or relatively (sensitivity analysis, so all factors share the same ±Δ % scale).
  */
 
 import {
@@ -25,7 +25,7 @@ export interface FlowSeries {
   investment: number[]
 }
 
-/** Зміни відносно бази: income/expense/investment — у %, rate — у процентних пунктах */
+/** Changes relative to the base: income/expense/investment in %, rate in percentage points */
 export interface Adjustment {
   income: number
   expense: number
@@ -35,11 +35,11 @@ export interface Adjustment {
 
 export interface Metrics {
   npv: number
-  /** IRR, % річних */
+  /** IRR, % per year */
   irr: number | null
   pi: number | null
   dppYears: number | null
-  /** річна ставка дисконтування, % */
+  /** annual discount rate, % */
   rate: number
 }
 
@@ -55,7 +55,7 @@ export function seriesFromPeriods(periods: { income: number; expense: number; in
   }
 }
 
-/** Показники ефективності для зміненого набору потоків */
+/** Efficiency indicators for a modified set of flows */
 export function evaluate(base: FlowSeries, annualRate: number, periodicity: Periodicity, adj: Adjustment = NO_CHANGE): Metrics {
   const rateAnnual = Math.max(-99, annualRate + adj.rate)
   const r = periodRateFromAnnual(rateAnnual, periodicity)
@@ -88,7 +88,7 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
   }
 }
 
-/** Лише NPV — швидкий шлях для моделювання (без IRR) */
+/** NPV only: the fast path for simulation (no IRR) */
 function npvOnly(base: FlowSeries, annualRate: number, periodicity: Periodicity, ki: number, ke: number, kv: number): number {
   const r = periodRateFromAnnual(Math.max(-99, annualRate), periodicity)
   let sum = 0
@@ -100,7 +100,7 @@ function npvOnly(base: FlowSeries, annualRate: number, periodicity: Periodicity,
   return sum
 }
 
-/** Приведена вартість кожної складової потоку за базової ставки */
+/** Present value of each flow component at the base rate */
 function presentValues(base: FlowSeries, annualRate: number, periodicity: Periodicity) {
   const r = periodRateFromAnnual(annualRate, periodicity)
   let income = 0
@@ -115,39 +115,39 @@ function presentValues(base: FlowSeries, annualRate: number, periodicity: Period
   return { income, expense, investment }
 }
 
-// ---------------------------------------------------------------- чутливість
+// ---------------------------------------------------------------- sensitivity
 
 export type Factor = 'income' | 'expense' | 'investment' | 'rate'
 export const FACTORS: Factor[] = ['income', 'expense', 'investment', 'rate']
 
 export interface SensitivityRow {
   factor: Factor
-  /** NPV, якщо чинник зменшився на Δ % */
+  /** NPV if the factor decreases by Δ % */
   npvLow: number
-  /** NPV, якщо чинник збільшився на Δ % */
+  /** NPV if the factor increases by Δ % */
   npvHigh: number
-  /** розмах |npvHigh − npvLow| — довжина смуги на tornado-діаграмі */
+  /** range |npvHigh − npvLow|: the bar length on the tornado chart */
   swing: number
   /**
-   * Еластичність NPV: на скільки % змінюється NPV при зміні чинника на 1 %.
-   * null, якщо базовий NPV ≈ 0 (відносна зміна не визначена).
+   * NPV elasticity: the % change in NPV per 1 % change in the factor.
+   * null if the base NPV ≈ 0 (relative change is undefined).
    */
   elasticity: number | null
   /**
-   * Критична зміна чинника (у %), за якої NPV стає рівним нулю — «запас міцності».
-   * null, якщо NPV від чинника не залежить або точки беззбитковості не існує.
+   * Critical factor change (in %) at which NPV becomes zero: the safety margin.
+   * null if NPV doesn't depend on the factor or there is no break-even point.
    */
   critical: number | null
 }
 
 /**
- * Однофакторний аналіз чутливості: кожен чинник змінюється на ±deltaPct %,
- * решта лишаються базовими. Результат відсортовано за розмахом (найвпливовіший — першим).
+ * One-factor sensitivity analysis: each factor changes by ±deltaPct %
+ * while the rest stay at base. Sorted by range (most influential first).
  */
 export function sensitivity(base: FlowSeries, annualRate: number, periodicity: Periodicity, deltaPct: number): SensitivityRow[] {
   const npv0 = evaluate(base, annualRate, periodicity).npv
   const pv = presentValues(base, annualRate, periodicity)
-  // NPV лінійний за доходами, витратами та інвестиціями: dNPV/dk = ±PV складової
+  // NPV is linear in income, expenses and investments: dNPV/dk = ±PV of the component
   const slope: Record<Exclude<Factor, 'rate'>, number> = { income: pv.income, expense: -pv.expense, investment: -pv.investment }
 
   const rows = FACTORS.map((factor): SensitivityRow => {
@@ -155,10 +155,10 @@ export function sensitivity(base: FlowSeries, annualRate: number, periodicity: P
     let npvHigh: number
     let critical: number | null
     if (factor === 'rate') {
-      // ставка змінюється відносно: R · (1 ± Δ)
+      // the rate changes relatively: R · (1 ± Δ)
       npvLow = evaluate(base, annualRate, periodicity, { ...NO_CHANGE, rate: (-annualRate * deltaPct) / 100 }).npv
       npvHigh = evaluate(base, annualRate, periodicity, { ...NO_CHANGE, rate: (annualRate * deltaPct) / 100 }).npv
-      // NPV = 0, коли ставка дорівнює IRR
+      // NPV = 0 when the rate equals IRR
       const irrAnnual = evaluate(base, annualRate, periodicity).irr
       critical = irrAnnual === null || annualRate === 0 ? null : ((irrAnnual - annualRate) / annualRate) * 100
     } else {
@@ -166,7 +166,7 @@ export function sensitivity(base: FlowSeries, annualRate: number, periodicity: P
       npvLow = npv0 - (s * deltaPct) / 100
       npvHigh = npv0 + (s * deltaPct) / 100
       const x = Math.abs(s) < 1e-9 ? null : (-npv0 / s) * 100
-      // чинник не може стати від'ємним: зменшення понад 100 % неможливе
+      // a factor cannot go negative: a decrease beyond 100 % is impossible
       critical = x === null || x < -100 ? null : x
     }
     const elasticity = Math.abs(npv0) < 1e-6 || deltaPct === 0 ? null : ((npvHigh - npvLow) / 2 / Math.abs(npv0)) * (100 / deltaPct)
@@ -175,24 +175,24 @@ export function sensitivity(base: FlowSeries, annualRate: number, periodicity: P
   return rows.sort((a, b) => b.swing - a.swing)
 }
 
-// ---------------------------------------------------------------- сценарії
+// ---------------------------------------------------------------- scenarios
 
 export interface Scenario {
   key: string
-  /** ймовірність сценарію, % */
+  /** scenario probability, % */
   probability: number
   adj: Adjustment
 }
 
 export interface ScenarioResult {
   rows: { key: string; probability: number; metrics: Metrics }[]
-  /** сума введених ймовірностей, % */
+  /** sum of entered probabilities, % */
   probabilitySum: number
-  /** математичне сподівання NPV (ймовірності нормуються до 100 %) */
+  /** expected NPV (probabilities are normalized to 100 %) */
   expectedNpv: number | null
-  /** стандартне відхилення NPV — абсолютна міра ризику */
+  /** NPV standard deviation: an absolute risk measure */
   stdDev: number | null
-  /** коефіцієнт варіації σ / |E[NPV]| — ризик на одиницю очікуваного результату */
+  /** coefficient of variation σ / |E[NPV]|: risk per unit of expected outcome */
   cv: number | null
 }
 
@@ -207,15 +207,15 @@ export function scenarioAnalysis(base: FlowSeries, annualRate: number, periodici
   return { rows, probabilitySum, expectedNpv, stdDev, cv: Math.abs(expectedNpv) < 1e-6 ? null : stdDev / Math.abs(expectedNpv) }
 }
 
-// ---------------------------------------------------------------- Монте-Карло
+// ---------------------------------------------------------------- Monte Carlo
 
 export interface MonteCarloParams {
   iterations: number
-  /** стандартні відхилення множників доходів, витрат та інвестицій, % */
+  /** standard deviations of the income, expense and investment multipliers, % */
   sdIncome: number
   sdExpense: number
   sdInvestment: number
-  /** стандартне відхилення ставки дисконтування, процентні пункти */
+  /** discount rate standard deviation, percentage points */
   sdRate: number
   seed: number
 }
@@ -235,16 +235,16 @@ export interface MonteCarloResult {
   p5: number
   p50: number
   p95: number
-  /** ймовірність NPV > 0, % */
+  /** probability of NPV > 0, % */
   probPositive: number
-  /** Value at Risk (95 %) — збиток, який не буде перевищено з імовірністю 95 % (0, якщо 5-й перцентиль ≥ 0) */
+  /** Value at Risk (95 %): the loss not exceeded with 95 % probability (0 if the 5th percentile ≥ 0) */
   var95: number
-  /** Conditional VaR — середній NPV у найгірших 5 % випадків */
+  /** Conditional VaR: mean NPV over the worst 5 % of outcomes */
   cvar95: number
   histogram: HistogramBin[]
 }
 
-/** Генератор псевдовипадкових чисел mulberry32 — відтворюваний за seed */
+/** mulberry32 pseudo-random generator, reproducible by seed */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -256,7 +256,7 @@ export function mulberry32(seed: number): () => number {
   }
 }
 
-/** Стандартний нормальний розподіл (перетворення Бокса — Мюллера) */
+/** Standard normal distribution (Box–Muller transform) */
 function normal(rand: () => number): () => number {
   let spare: number | null = null
   return () => {
@@ -274,7 +274,7 @@ function normal(rand: () => number): () => number {
   }
 }
 
-/** Квантиль відсортованого масиву (лінійна інтерполяція) */
+/** Quantile of a sorted array (linear interpolation) */
 export function quantile(sorted: number[], q: number): number {
   if (sorted.length === 0) return NaN
   const pos = (sorted.length - 1) * q
@@ -284,8 +284,8 @@ export function quantile(sorted: number[], q: number): number {
 }
 
 /**
- * Гістограма з межами, кратними ширині кошика, — тож нуль завжди є межею
- * і кожен кошик цілком від'ємний або цілком невід'ємний.
+ * Histogram with edges at multiples of the bin width, so zero is always an edge
+ * and each bin is entirely negative or entirely non-negative.
  */
 export function histogram(sorted: number[], bins = 30): HistogramBin[] {
   if (sorted.length === 0) return []
@@ -301,9 +301,9 @@ export function histogram(sorted: number[], bins = 30): HistogramBin[] {
 }
 
 /**
- * Імітаційне моделювання: у кожній ітерації доходи, витрати, інвестиції
- * (множники ~ N(1, σ), не менше 0) та ставка (~ N(R, σ_R)) змінюються
- * випадково для всього проєкту; рахується NPV. Результат — розподіл NPV.
+ * Simulation: in each iteration income, expenses, investments
+ * (multipliers ~ N(1, σ), at least 0) and the rate (~ N(R, σ_R)) vary
+ * randomly for the whole project and NPV is computed. The result is the NPV distribution.
  */
 export function monteCarlo(base: FlowSeries, annualRate: number, periodicity: Periodicity, p: MonteCarloParams): MonteCarloResult {
   const n = Math.max(1, Math.floor(p.iterations))

@@ -17,7 +17,7 @@ describe('simpleOverview', () => {
     const s = simpleOverview(ops, [], d('2026-12-01'))
     expect(s.totalInvested).toBe(100000)
     expect(s.paybackMonth?.toISOString().slice(0, 7)).toBe('2026-04')
-    expect(s.paybackMonths).toBe(3) // січень → квітень
+    expect(s.paybackMonths).toBe(3) // January → April
     expect(s.avgMonthlyProfit).toBe(30000)
     expect(s.hasFunding).toBe(false)
   })
@@ -54,10 +54,10 @@ describe('simpleOverview', () => {
     expect(s.loans).toHaveLength(1)
     expect(s.loans[0].monthlyPayment).toBe(10000)
     expect(s.loans[0].lastPayment.toISOString().slice(0, 10)).toBe('2026-07-01')
-    expect(s.loans[0].remaining).toBe(30000) // сплачено 3 платежі з 6
+    expect(s.loans[0].remaining).toBe(30000) // 3 of 6 payments made
     expect(s.loans[0].paidOff).toBe(false)
     expect(s.debtFreeMonth?.toISOString().slice(0, 7)).toBe('2026-07')
-    // січень: +60 000 кредит +40 000 власні −100 000 вкладення = 0; далі щомісяця −10 000 повернення боргу
+    // January: +60,000 loan +40,000 own funds −100,000 investment = 0; then −10,000 debt repayment each month
     expect(s.months[0].cash).toBe(0)
     expect(s.minCash).toBe(-60000)
     expect(s.minCashMonth?.toISOString().slice(0, 7)).toBe('2026-07')

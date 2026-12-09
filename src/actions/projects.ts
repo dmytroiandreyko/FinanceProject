@@ -12,7 +12,7 @@ export const createProjectAction = formAction(projectSchema, async (data) => {
   const user = requireUser('USER')
   const project = await db.project.create({ data: { ...data, ownerId: user.id } })
   await audit('PROJECT_CREATE', { entity: 'Project', entityId: project.id })
-  // одразу на вкладку, з якої починається робота з новим проєктом
+  // go straight to the tab where work on a new project starts
   return { ok: true, redirect: `/projects/${project.id}?tab=funding` }
 })
 

@@ -15,7 +15,7 @@ jobs:
     name: Dependency scanning (npm audit)
     runs-on: ubuntu-latest
     env:
-      # prisma generate (postinstall) лише читає схему, до БД не під'єднується
+      # prisma generate (postinstall) only reads the schema and does not connect to the DB
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finproject
     steps:
       - uses: actions/checkout@v7

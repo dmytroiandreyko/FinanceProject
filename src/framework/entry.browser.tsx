@@ -26,7 +26,7 @@ async function main() {
 
     React.useEffect(() => listenNavigation(() => fetchRscPayload()), [])
 
-    // серверний редирект (наприклад, сесія завершилась) → оновлюємо адресу
+    // server redirect (e.g. the session ended) → update the URL
     React.useEffect(() => {
       if (payload.redirect && payload.redirect !== location.pathname + location.search) {
         history.replaceState(null, '', payload.redirect)
@@ -43,7 +43,7 @@ async function main() {
     if (!payload.redirect) window.scrollTo({ top: 0 })
   }
 
-  // виклик Server Functions після гідрації: одна відповідь містить і результат, і оновлене дерево
+  // Server Function calls after hydration: one response carries both the result and the updated tree
   setServerCallback(async (id, args) => {
     const temporaryReferences = createTemporaryReferenceSet()
     const renderRequest = createRscRenderRequest(window.location.href, {

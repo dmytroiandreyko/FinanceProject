@@ -21,7 +21,7 @@ const muted = 'text-slate-500 dark:text-slate-400'
 
 type PeriodInput = { income: number; expense: number; investment: number }
 
-/** Числове поле з локальним рядковим станом (щоб можна було ввести «-» чи «1,») */
+/** Numeric field with local string state (so "-" or "1," can be typed) */
 function NumInput({
   value,
   onChange,
@@ -118,18 +118,18 @@ export function RiskPanel({
   const baseMetrics = useMemo(() => evaluate(base, discountRate, periodicity), [base, discountRate, periodicity])
   const factorName = (k: Factor) => t(`risk.factor.${k}`)
 
-  // ---- сценарії
+  // ---- scenarios
   const [scenarios, setScenarios] = useState(DEFAULT_SCENARIOS)
   const scen = useMemo(() => scenarioAnalysis(base, discountRate, periodicity, scenarios), [base, discountRate, periodicity, scenarios])
   const setAdj = (i: number, key: keyof Adjustment, v: number) =>
     setScenarios((s) => s.map((x, j) => (j === i ? { ...x, adj: { ...x.adj, [key]: v } } : x)))
   const setProb = (i: number, v: number) => setScenarios((s) => s.map((x, j) => (j === i ? { ...x, probability: v } : x)))
 
-  // ---- чутливість
+  // ---- sensitivity
   const [delta, setDelta] = useState(20)
   const sens = useMemo(() => sensitivity(base, discountRate, periodicity, delta), [base, discountRate, periodicity, delta])
 
-  // ---- Монте-Карло
+  // ---- Monte Carlo
   const [mcp, setMcp] = useState({ iterations: 5000, sdIncome: 15, sdExpense: 10, sdInvestment: 10, sdRate: 2, seed: 20261201 })
   const mc = useMemo(() => monteCarlo(base, discountRate, periodicity, mcp), [base, discountRate, periodicity, mcp])
   const mcTone = mc.probPositive >= 80 ? 'good' : mc.probPositive < 50 ? 'bad' : 'neutral'
@@ -141,7 +141,7 @@ export function RiskPanel({
     <div className="space-y-6">
       <p className="max-w-3xl text-sm text-slate-600 dark:text-slate-400">{t('risk.intro', { npv: f.money(baseMetrics.npv, currency) })}</p>
 
-      {/* ------------------------------------------------ сценарії */}
+      {/* ------------------------------------------------ scenarios */}
       <Card title={t('risk.scen.title')}>
         <p className={`mb-4 text-sm ${muted}`}>{t('risk.scen.text')}</p>
         <div className="-mx-5 overflow-x-auto">
@@ -266,7 +266,7 @@ export function RiskPanel({
         </div>
       </Card>
 
-      {/* ------------------------------------------------ чутливість */}
+      {/* ------------------------------------------------ sensitivity */}
       <Card
         title={t('risk.sens.title')}
         actions={
@@ -323,7 +323,7 @@ export function RiskPanel({
         </div>
       </Card>
 
-      {/* ------------------------------------------------ Монте-Карло */}
+      {/* ------------------------------------------------ Monte Carlo */}
       <Card
         title={t('risk.mc.title')}
         actions={

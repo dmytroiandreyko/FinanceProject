@@ -25,7 +25,7 @@ export const registerAction = formAction(registerSchema, async (data) => {
   const exists = await db.user.findUnique({ where: { email: data.email } })
   if (exists) throw new UserError(t('err.emailTaken'))
 
-  // реєстрація за запрошенням → роль аналітика з доступом до проєкту
+  // sign-up via invitation → analyst role with access to the project
   const invite = data.invite
     ? await db.projectInvite.findUnique({ where: { tokenHash: sha256(data.invite) } })
     : null
@@ -37,7 +37,7 @@ export const registerAction = formAction(registerSchema, async (data) => {
       name: data.name,
       passwordHash: await hashPassword(data.password),
       role: validInvite ? 'ANALYST' : 'USER',
-      // email із запрошення вже підтверджений переходом за посиланням
+      // the invitation email is already verified by following the link
       emailVerified: validInvite ? new Date() : null,
     },
   })
@@ -70,8 +70,8 @@ export const loginAction = formAction(loginSchema, async (data) => {
   }
   if (user.isBlocked) throw new UserError(t('err.blocked'))
   if (!user.emailVerified) {
-    // пароль правильний, але email не підтверджено — надсилаємо лист повторно
-    // (не частіше ніж раз на 2 хвилини, щоб не засипати скриньку)
+    // password is correct but the email is not verified: resend the email
+    // (at most once every 2 minutes to avoid flooding the inbox)
     const recent = await db.authToken.findFirst({
       where: { userId: user.id, type: 'EMAIL_VERIFY', createdAt: { gt: new Date(Date.now() - 2 * 60_000) } },
     })
@@ -102,7 +102,7 @@ export const forgotPasswordAction = formAction(forgotSchema, async (data) => {
     await mail.resetPassword(user.email, token)
     await audit('AUTH_PASSWORD_RESET_REQUEST', { userId: user.id })
   }
-  // однакова відповідь, щоб не розкривати наявність облікового запису
+  // same response either way, so account existence is not disclosed
   return { ok: true, message: t('msg.resetSent') }
 })
 
@@ -114,7 +114,7 @@ export const resetPasswordAction = formAction(resetSchema, async (data) => {
   await db.$transaction([
     db.user.update({ where: { id: token.userId }, data: { passwordHash: await hashPassword(data.password) } }),
     db.authToken.update({ where: { id: token.id }, data: { usedAt: new Date() } }),
-    // завершуємо всі активні сесії після зміни пароля
+    // end all active sessions after a password change
     db.session.deleteMany({ where: { userId: token.userId } }),
   ])
   await audit('AUTH_PASSWORD_RESET', { userId: token.userId })

@@ -8,7 +8,7 @@ import { googleEnabled } from '../server/google.ts'
 import { fmt, t } from '../server/i18n.ts'
 import { verifyEmailToken } from '../server/verify-email.ts'
 
-/** Крива накопиченого дисконтованого потоку для прикладу на головній (умовні точки) */
+/** Cumulative discounted flow curve for the landing page example (illustrative points) */
 const EXAMPLE_CURVE = [-845, -790, -700, -590, -470, -340, -205, -70, 60, 190, 320, 440, 560, 670, 770, 860, 945, 1010, 1073]
 
 function ExampleCurve() {

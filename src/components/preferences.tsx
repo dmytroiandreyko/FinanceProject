@@ -50,14 +50,14 @@ function Choice({ active, onClick, children, label }: { active: boolean; onClick
 }
 
 /**
- * Меню користувача в шапці: ім'я лишається на виду, а роль, мова, тема
- * та вихід зібрані у випадному списку. Для гостя — лише мова й тема.
+ * User menu in the header: the name stays visible, while role, language, theme
+ * and sign-out live in a dropdown. Guests get only language and theme.
  */
 export function UserMenu({ user, locale, theme: initialTheme }: { user: MenuUser | null; locale: Locale; theme: Theme }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [theme, setTheme] = useState<Theme>(initialTheme)
-  // тему «як у системі» (типова, поки користувач не обрав) показуємо як фактичну світлу/темну
+  // the "system" theme (default until the user picks one) is shown as the actual light/dark
   const shown: Theme = theme !== 'system' ? theme : typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   const [pending, start] = useTransition()
   const root = useRef<HTMLDivElement>(null)
@@ -90,7 +90,7 @@ export function UserMenu({ user, locale, theme: initialTheme }: { user: MenuUser
   const chooseLocale = (l: Locale) => {
     if (l === locale) return
     setPrefCookie('lang', l)
-    // перехоплений history-виклик перезавантажує RSC-дерево новою мовою
+    // the intercepted history call reloads the RSC tree in the new language
     window.history.replaceState(null, '', window.location.href)
   }
   const logout = () =>

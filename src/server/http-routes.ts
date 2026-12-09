@@ -8,8 +8,8 @@ import { finishGoogleLogin, startGoogleLogin } from './google.ts'
 import { buildPdf, buildXlsx } from './reports.ts'
 
 /**
- * Звичайні HTTP-маршрути поза RSC: завантаження звітів і OAuth-колбеки.
- * Повертає null, якщо запит не стосується цих маршрутів.
+ * Plain HTTP routes outside RSC: report downloads and OAuth callbacks.
+ * Returns null if the request doesn't match these routes.
  */
 export async function handleHttpRoute(request: Request, url: URL): Promise<Response | null> {
   if (request.method !== 'GET') return null

@@ -31,14 +31,14 @@ async function send(to: string, subject: string, text: string, link: string, but
   </div>`
   const tr = getTransporter()
   if (!tr) {
-    // режим розробки: SMTP не налаштовано — лист виводиться в консоль
+    // development mode: SMTP is not configured, so the email is printed to the console
     console.log(`\n[mail] → ${to}\n  ${subject}\n  ${text}\n  ${link}\n`)
     return
   }
   await tr.sendMail({ from: process.env.MAIL_FROM, to, subject, text: `${text}\n\n${link}`, html })
 }
 
-/** Листи надсилаються мовою, якою користувач працює в момент дії */
+/** Emails are sent in the language the user is using at the time of the action */
 export const mail = {
   verifyEmail: (to: string, token: string) =>
     send(to, t('mail.verify.subject'), t('mail.verify.text'), appUrl(`/verify-email?token=${token}`), t('mail.verify.button')),

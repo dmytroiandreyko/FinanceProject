@@ -17,8 +17,8 @@ const schema = operationSchema.extend({
 })
 
 /**
- * Категорія операції: вибрана зі списку або нова, вписана користувачем.
- * Нова стає власною категорією власника проєкту; якщо така назва вже є — береться наявна.
+ * Operation category: picked from the list or a new one typed by the user.
+ * A new one becomes the project owner's own category; if the name already exists, the existing one is used.
  */
 async function resolveCategory(categoryId: string, newName: string, type: 'INCOME' | 'EXPENSE' | 'INVESTMENT', ownerId: string) {
   if (categoryId !== NEW_CATEGORY) {
@@ -44,7 +44,7 @@ async function resolveCategory(categoryId: string, newName: string, type: 'INCOM
   return created.id
 }
 
-/** Створення або редагування операції; сума перераховується у валюту проєкту за курсом НБУ */
+/** Create or edit an operation; the amount is converted to the project currency at the NBU rate */
 export const saveOperationAction = formAction(schema, async (data) => {
   const { user, project } = await requireProjectAccess(data.projectId, 'write')
 
@@ -109,7 +109,7 @@ export async function deleteOperationAction(projectId: unknown, operationId: unk
   })
 }
 
-/** Видаляє всю серію регулярних операцій (усі повторення разом) */
+/** Deletes the whole series of recurring operations (all repetitions at once) */
 export async function deleteSeriesAction(projectId: unknown, seriesId: unknown) {
   return guard(async () => {
     const pid = idSchema.parse(projectId)

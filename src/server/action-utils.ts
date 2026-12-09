@@ -6,14 +6,14 @@ import { formToObject } from '../lib/schemas.ts'
 import { AccessError } from './auth.ts'
 import { t } from './i18n.ts'
 
-/** Очікувана помилка для користувача; повідомлення вже перекладене */
+/** Expected user-facing error; the message is already translated */
 export class UserError extends Error {}
 
 const translateMsg = (m: string) => (isDictKey(m) ? t(m) : m)
 
 /**
- * Обгортка для Server Functions форм: валідує FormData через Zod і перетворює
- * очікувані помилки на зрозумілий стан форми замість 500.
+ * Wrapper for form Server Functions: validates FormData with Zod and turns
+ * expected errors into a readable form state instead of a 500.
  */
 export function formAction<S extends z.ZodType>(
   schema: S,
@@ -37,7 +37,7 @@ export function formAction<S extends z.ZodType>(
   }
 }
 
-/** Для дій без форми (кнопки «видалити» тощо) */
+/** For form-less actions ("delete" buttons, etc.) */
 export async function guard<T>(fn: () => Promise<T>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   try {
     return { ok: true, data: await fn() }

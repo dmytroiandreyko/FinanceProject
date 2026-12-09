@@ -7,7 +7,7 @@ import { requireUser } from '../server/auth.ts'
 import { db } from '../server/db.ts'
 import { t } from '../server/i18n.ts'
 
-/** Адміністратор керує обліковими записами й категоріями, але не бачить фінансових даних */
+/** The admin manages accounts and categories but cannot see financial data */
 
 export async function setUserRoleAction(userId: unknown, role: unknown) {
   return guard(async () => {
@@ -16,7 +16,7 @@ export async function setUserRoleAction(userId: unknown, role: unknown) {
     const newRole = roleSchema.parse(role)
     if (id === admin.id) throw new UserError(t('err.ownRole'))
     const user = await db.user.update({ where: { id }, data: { role: newRole } })
-    // завершуємо сесії, щоб нова роль застосувалась одразу
+    // end sessions so the new role applies immediately
     await db.session.deleteMany({ where: { userId: id } })
     if (newRole !== 'ANALYST') await db.projectAccess.deleteMany({ where: { userId: id } })
     await audit('ADMIN_USER_ROLE', { entity: 'User', entityId: id, details: { role: newRole, email: user.email } })

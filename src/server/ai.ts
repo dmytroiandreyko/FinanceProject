@@ -4,10 +4,10 @@ import type { ProjectAnalytics } from './analytics.ts'
 import { ctx } from './context.ts'
 
 /**
- * AI-помічник: будь-яка модель з OpenAI-сумісним Chat Completions API.
- * За замовчуванням — Google Gemini (безкоштовний тариф з лімітом запитів).
- * Інші безкоштовні варіанти: Groq, OpenRouter, локальна Ollama — достатньо змінити AI_BASE_URL і AI_MODEL.
- * Ключ живе лише на сервері й ніколи не потрапляє в браузер.
+ * AI assistant: any model with an OpenAI-compatible Chat Completions API.
+ * Defaults to Google Gemini (free tier with request limits).
+ * Other free options: Groq, OpenRouter, local Ollama; just change AI_BASE_URL and AI_MODEL.
+ * The key lives only on the server and never reaches the browser.
  */
 const BASE_URL = (process.env.AI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '')
 const MODEL = process.env.AI_MODEL || 'gemini-3.5-flash-lite'

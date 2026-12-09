@@ -16,13 +16,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  // порт 3000; якщо зайнятий — Vite автоматично візьме наступний вільний (3001, …)
+  // port 3000; if taken, Vite automatically picks the next free one (3001, …)
   server: { port: 3000, strictPort: false },
   preview: { port: 3000, strictPort: false },
   environments: {
     rsc: {
       resolve: {
-        // серверні бібліотеки з нативними/CommonJS-залежностями лишаємо зовнішніми
+        // keep server libraries with native/CommonJS dependencies external
         external: ['pg', 'pdfmake', 'exceljs', 'nodemailer'],
       },
     },

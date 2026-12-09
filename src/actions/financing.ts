@@ -8,7 +8,7 @@ import { audit } from '../server/audit.ts'
 import { db } from '../server/db.ts'
 import { t } from '../server/i18n.ts'
 
-/** Системна категорія для згенерованих операцій; створюється, якщо її ще немає */
+/** System category for generated operations; created if it doesn't exist yet */
 async function systemCategory(key: FinancingCategory): Promise<string> {
   const [name, nameEn, type] = FINANCING_CATEGORIES[key]
   const found = await db.category.findFirst({ where: { name, type, ownerId: null } })
@@ -20,8 +20,8 @@ async function systemCategory(key: FinancingCategory): Promise<string> {
 }
 
 /**
- * Створення або редагування запису «Фінансування».
- * Операції запису щоразу перестворюються, тому зміна ставки чи строку одразу видна в аналітиці.
+ * Create or edit a Financing entry.
+ * The entry's operations are recreated every time, so a rate or term change shows up in analytics immediately.
  */
 export const saveFinancingAction = formAction(financingSchema, async (data) => {
   const { user, project } = await requireProjectAccess(data.projectId, 'write')

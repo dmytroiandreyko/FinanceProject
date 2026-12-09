@@ -9,7 +9,7 @@ import { db } from '../server/db.ts'
 import { t } from '../server/i18n.ts'
 import { mail } from '../server/mail.ts'
 
-/** Надання аналітику доступу до проєкту (лише перегляд) */
+/** Grant an analyst access to the project (read-only) */
 export const shareProjectAction = formAction(shareSchema, async ({ projectId, email }) => {
   const { user, project } = await requireProjectAccess(projectId, 'write')
   if (email === user.email) throw new UserError(t('err.selfShare'))
@@ -29,7 +29,7 @@ export const shareProjectAction = formAction(shareSchema, async ({ projectId, em
     return { ok: true, message: t('msg.accessGranted', { name: target.name }) }
   }
 
-  // користувача ще немає — надсилаємо запрошення на реєстрацію
+  // the user doesn't exist yet: send a sign-up invitation
   const token = randomToken()
   await db.projectInvite.create({
     data: { projectId, email, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 7 * 86400_000) },

@@ -9,8 +9,8 @@ function createClient() {
   return new PrismaClient({ adapter })
 }
 
-// один екземпляр на процес (переживає HMR у режимі розробки); якщо клієнт
-// перегенеровано (prisma generate після міграції) — створюємо новий
+// one instance per process (survives HMR in development); if the client
+// was regenerated (prisma generate after a migration), create a new one
 if (globalForPrisma.__prismaClass !== PrismaClient) {
   void globalForPrisma.__prisma?.$disconnect()
   globalForPrisma.__prisma = createClient()

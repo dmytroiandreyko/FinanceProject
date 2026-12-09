@@ -6,7 +6,7 @@ import { randomToken } from './crypto.ts'
 import { db } from './db.ts'
 import { appUrl } from './mail.ts'
 
-/** Опційний вхід через Google (OAuth 2.0 Authorization Code flow) */
+/** Optional Google sign-in (OAuth 2.0 Authorization Code flow) */
 export const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 
 const redirectUri = () => appUrl('/auth/google/callback')

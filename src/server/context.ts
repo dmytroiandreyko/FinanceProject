@@ -13,7 +13,7 @@ export interface SessionUser {
   role: Role
 }
 
-/** Дані поточного HTTP-запиту, доступні у Server Functions і серверних компонентах */
+/** Current HTTP request data, available to Server Functions and server components */
 export interface RequestContext {
   request: Request
   url: URL
@@ -22,7 +22,7 @@ export interface RequestContext {
   locale: Locale
   theme: Theme
   sessionId: string | null
-  /** заголовки Set-Cookie, які буде додано до відповіді */
+  /** Set-Cookie headers to add to the response */
   setCookies: string[]
 }
 

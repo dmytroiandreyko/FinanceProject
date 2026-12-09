@@ -18,7 +18,7 @@ export function OperationForm({
   projectId: string
   projectCurrency: string
   categories: Category[]
-  /** Які типи можна вибрати; один тип — без поля вибору */
+  /** Selectable types; with a single type the select is hidden */
   types: Category['type'][]
   operation?: {
     id: string

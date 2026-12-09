@@ -1,6 +1,6 @@
 /**
- * Графік погашення кредиту (і лізингу) по місяцях.
- * Ставка — % річних; місячна ставка = річна / 12, як рахують банки в Україні.
+ * Monthly repayment schedule for a loan (and lease).
+ * The rate is annual %; monthly rate = annual / 12, as Ukrainian banks compute it.
  */
 
 import { addMonthsClamped } from './recurrence.ts'
@@ -9,14 +9,14 @@ export type LoanMethod = 'ANNUITY' | 'EQUAL_PRINCIPAL' | 'BULLET'
 
 export type LoanInput = {
   amount: number
-  /** % річних */
+  /** annual % */
   annualRate: number
-  /** строк у місяцях */
+  /** term in months */
   months: number
   method: LoanMethod
-  /** перші місяці платяться лише відсотки */
+  /** interest-only for the first months */
   graceMonths?: number
-  /** дата отримання; перший платіж — через місяць */
+  /** disbursement date; the first payment is a month later */
   start: Date
 }
 
@@ -26,15 +26,15 @@ export type LoanSchedule = {
   rows: LoanRow[]
   totalInterest: number
   totalPaid: number
-  /** найбільший місячний платіж */
+  /** largest monthly payment */
   maxPayment: number
-  /** платіж після пільгового періоду (для ануїтету — однаковий щомісяця) */
+  /** payment after the grace period (same every month for an annuity) */
   regularPayment: number
 }
 
 const round2 = (x: number) => Math.round(x * 100) / 100
 
-/** Ануїтетний платіж: однакова сума щомісяця */
+/** Annuity payment: the same amount every month */
 export function annuityPayment(amount: number, monthlyRate: number, months: number): number {
   if (months <= 0) return 0
   if (monthlyRate === 0) return amount / months
@@ -56,7 +56,7 @@ export function loanSchedule({ amount, annualRate, months, method, graceMonths =
       else if (method === 'EQUAL_PRINCIPAL') principal = amount / amortMonths
       else principal = n === months ? balance : 0
     }
-    if (n === months) principal = balance // залишок копійок — в останній платіж
+    if (n === months) principal = balance // leftover kopecks go into the last payment
     balance -= principal
     rows.push({
       n,

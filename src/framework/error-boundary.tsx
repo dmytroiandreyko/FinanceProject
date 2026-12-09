@@ -17,7 +17,7 @@ class ErrorBoundary extends React.Component<{ children?: React.ReactNode }> {
   render() {
     const error = this.state.error
     if (!error) return this.props.children
-    // межа помилок стоїть вище за провайдер мови, тож мову й тему беремо з документа
+    // the error boundary sits above the locale provider, so locale and theme come from the document
     const locale = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'uk'
     const theme = typeof document !== 'undefined' ? document.documentElement.dataset.theme : undefined
     const t = translator(locale)

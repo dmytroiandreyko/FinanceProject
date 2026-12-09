@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { npv } from './finance'
 import { evaluate, histogram, monteCarlo, mulberry32, quantile, scenarioAnalysis, sensitivity, type FlowSeries } from './risk'
 
-// річні періоди, ставка 10 %: потоки −1000, 500, 500, 500 → NPV = 243,43
+// annual periods, 10 % rate: flows −1000, 500, 500, 500 → NPV = 243.43
 const base: FlowSeries = {
   income: [0, 800, 800, 800],
   expense: [0, 300, 300, 300],

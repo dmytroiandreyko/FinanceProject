@@ -1,9 +1,9 @@
 /**
- * Проста аналітика «людською мовою» — по місяцях, без дисконтування:
- *  - коли проєкт окупиться (накопичений прибуток перекриє вкладене);
- *  - коли будуть віддані кредити і скільки ще винні;
- *  - скільки бізнес заробляє на місяць;
- *  - скільки грошей на рахунку щомісяця (джерела + доходи − витрати − вкладення − повернення боргу).
+ * Plain-language analytics, monthly, without discounting:
+ *  - when the project pays back (cumulative profit covers the investment);
+ *  - when the loans are repaid and how much is still owed;
+ *  - how much the business earns per month;
+ *  - cash on hand each month (sources + income − expenses − investments − debt repayment).
  */
 
 import type { FinancingItemData } from './financing.ts'
@@ -12,20 +12,20 @@ import { itemSchedule } from './financing.ts'
 export type SimpleOperation = { date: Date; type: 'INCOME' | 'EXPENSE' | 'INVESTMENT'; amount: number }
 
 export type SimpleMonth = {
-  /** перший день місяця */
+  /** first day of the month */
   month: Date
   income: number
   expense: number
   investment: number
-  /** доходи − витрати */
+  /** income − expenses */
   profit: number
-  /** гроші, що надійшли з джерел (власні, кредит, грант…) */
+  /** money received from sources (own funds, loan, grant…) */
   funding: number
-  /** повернення тіла кредитів */
+  /** loan principal repayment */
   debtRepaid: number
-  /** накопичено: доходи − витрати − вкладення */
+  /** cumulative: income − expenses − investments */
   cumulative: number
-  /** гроші на рахунку наприкінці місяця */
+  /** cash on hand at month end */
   cash: number
 }
 
@@ -36,7 +36,7 @@ export type SimpleLoan = {
   totalInterest: number
   firstPayment: Date
   lastPayment: Date
-  /** скільки боргу лишилось на сьогодні */
+  /** debt remaining as of today */
   remaining: number
   paidOff: boolean
 }
@@ -44,23 +44,23 @@ export type SimpleLoan = {
 export type SimpleOverview = {
   months: SimpleMonth[]
   totalInvested: number
-  /** місяць, у якому накопичений прибуток уперше перекрив вкладене; null — ще не окупився */
+  /** month in which cumulative profit first covered the investment; null if not paid back yet */
   paybackMonth: Date | null
-  /** скільки місяців минуло від місяця першого вкладення до місяця окупності */
+  /** months from the first investment month to the payback month */
   paybackMonths: number | null
-  /** скільки ще бракує до окупності (якщо не окупився) */
+  /** amount still short of payback (if not paid back) */
   paybackShortfall: number
-  /** середній прибуток на місяць — від першого до останнього місяця з доходами (включно з місяцями без доходу) */
+  /** average monthly profit from the first to the last month with income (including months without income) */
   avgMonthlyProfit: number | null
-  /** скільки місяців бізнес працює (від першого до останнього доходу) */
+  /** months the business operates (from first to last income) */
   monthsWithIncome: number
   loans: SimpleLoan[]
-  /** коли буде повернено останній кредит */
+  /** when the last loan will be repaid */
   debtFreeMonth: Date | null
   debtRemaining: number
-  /** чи внесено джерела грошей (без них залишок на рахунку не має сенсу) */
+  /** whether funding sources were entered (without them the cash balance is meaningless) */
   hasFunding: boolean
-  /** найменший залишок грошей і коли */
+  /** lowest cash balance and when */
   minCash: number | null
   minCashMonth: Date | null
 }
@@ -135,7 +135,7 @@ export function simpleOverview(ops: SimpleOperation[], financing: FinancingItemD
     for (const k of ['income', 'expense', 'investment', 'profit', 'funding', 'debtRepaid'] as const) m[k] = round2(m[k])
   }
 
-  // Окупність: перший місяць, після якого накопичене вже не опускається нижче нуля
+  // Payback: the first month after which the cumulative total never drops below zero
   const totalInvested = round2(months.reduce((s, m) => s + m.investment, 0))
   let paybackIdx: number | null = null
   if (totalInvested > 0) {
@@ -147,7 +147,7 @@ export function simpleOverview(ops: SimpleOperation[], financing: FinancingItemD
   const firstInvestIdx = months.findIndex((m) => m.investment > 0)
   const lastCumulative = months.at(-1)!.cumulative
 
-  // Якщо дохід вноситься раз на квартал, середнє рахуємо по всіх місяцях між першим і останнім доходом
+  // If income is entered quarterly, the average covers every month between the first and last income
   const firstIncome = months.findIndex((m) => m.income > 0)
   const lastIncome = months.findLastIndex((m) => m.income > 0)
   const workMonths = firstIncome < 0 ? [] : months.slice(firstIncome, lastIncome + 1)

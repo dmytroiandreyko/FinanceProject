@@ -31,8 +31,8 @@ export type AuditAction =
   | 'ACCESS_DENIED'
 
 /**
- * Запис у журнал аудиту. Журнал не містить фінансових сум —
- * адміністратор, який його переглядає, не має доступу до фінансових даних.
+ * Writes an audit log entry. The log holds no financial amounts:
+ * the admin who reads it has no access to financial data.
  */
 export async function audit(
   action: AuditAction,
@@ -45,7 +45,7 @@ export async function audit(
     if (userId === undefined) userId = c.user?.id ?? null
     ip = c.ip
   } catch {
-    /* поза контекстом запиту (наприклад, seed) */
+    /* outside a request context (e.g. seed) */
   }
   try {
     await db.auditLog.create({

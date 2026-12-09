@@ -1,6 +1,6 @@
-// Конвенції фреймворку:
-// - суфікс `_.rsc` у URL відрізняє RSC-запити від звичайних HTML-запитів
-// - заголовок `x-rsc-action` передає ідентифікатор Server Function
+// Framework conventions:
+// - the `_.rsc` URL suffix distinguishes RSC requests from regular HTML requests
+// - the `x-rsc-action` header carries the Server Function id
 const URL_POSTFIX = '_.rsc'
 const HEADER_ACTION_ID = 'x-rsc-action'
 

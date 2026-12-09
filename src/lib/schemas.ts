@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 /**
- * Усі дані з браузера вважаються недовіреними і проходять ці схеми на сервері.
- * Повідомлення — ключі словника (src/i18n), перекладаються мовою запиту.
+ * All browser data is untrusted and goes through these schemas on the server.
+ * Messages are dictionary keys (src/i18n), translated into the request locale.
  */
 
 const trimmed = (max: number) => z.string().trim().max(max, 'v.tooLong')
@@ -37,7 +37,7 @@ export const registerSchema = z
 export const loginSchema = z.object({
   email,
   password: z.string().min(1, 'v.passwordRequired').max(128, 'v.tooLong'),
-  // лише локальні шляхи — захист від open redirect
+  // local paths only: open-redirect protection
   next: z
     .string()
     .max(300)
@@ -70,8 +70,8 @@ export const operationSchema = z.object({
   currency: currencySchema,
   date: isoDate,
   description: trimmed(500).default(''),
-  /** Повторення: одна дія створює серію операцій до дати repeatUntil включно */
-  /** Назва нової категорії, якщо вибрано «Своя категорія…» */
+  /** Recurrence: one action creates a series of operations up to repeatUntil inclusive */
+  /** New category name when "Custom category…" is selected */
   newCategory: trimmed(80).default(''),
   repeat: z.enum(['NONE', 'MONTH', 'QUARTER', 'YEAR']).default('NONE'),
   repeatUntil: z.preprocess((v) => (v === '' ? undefined : v), isoDate.optional()),
@@ -80,13 +80,13 @@ export const operationSchema = z.object({
 const optNum = (min: number, max: number) =>
   z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number({ message: 'v.number' }).min(min, 'v.range').max(max, 'v.range').optional())
 
-/** Запис вкладки «Фінансування»; які поля обов’язкові — залежить від типу */
+/** Financing tab entry; required fields depend on the type */
 export const financingSchema = z
   .object({
     projectId: id,
     itemId: z.preprocess((v) => (v === '' ? undefined : v), id.optional()),
     kind: z.enum(['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING', 'OTHER_SOURCE', 'EQUIPMENT', 'RENT', 'OTHER']),
-    /** порожня назва — підставляється назва типу */
+    /** empty name: the type name is used */
     name: trimmed(100).default(''),
     amount: z.coerce
       .number({ message: 'v.amountRequired' })

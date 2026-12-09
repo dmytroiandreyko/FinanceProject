@@ -3,7 +3,7 @@ import { audit } from './audit.ts'
 import { sha256 } from './crypto.ts'
 import { db } from './db.ts'
 
-/** Підтвердження email за токеном із листа (викликається під час рендеру сторінки) */
+/** Email verification by the token from the email (called during page render) */
 export async function verifyEmailToken(raw: string | null): Promise<boolean> {
   if (!raw || raw.length > 100) return false
   const token = await db.authToken.findUnique({ where: { tokenHash: sha256(raw) } })

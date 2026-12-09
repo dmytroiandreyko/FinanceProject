@@ -3,8 +3,8 @@ export type ActionState = {
   error?: string
   message?: string
   fieldErrors?: Record<string, string[] | undefined>
-  /** куди перейти після успішної дії */
+  /** where to go after a successful action */
   redirect?: string
-  /** значення полів, щоб форма не очищалась після помилки */
+  /** field values, so the form isn't cleared after an error */
   values?: Record<string, string>
 } | null

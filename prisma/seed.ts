@@ -64,7 +64,7 @@ async function main() {
     createdById: demo.id,
   })
 
-  // Проєкт 1: кав'ярня, помісячний аналіз за 2 роки
+  // Project 1: coffee shop, monthly analysis over 2 years
   const cafe = await db.project.create({
     data: {
       ownerId: demo.id,
@@ -97,7 +97,7 @@ async function main() {
   await db.operation.createMany({ data: ops })
   await db.projectAccess.create({ data: { projectId: cafe.id, userId: analyst.id } })
 
-  // Проєкт 2: SaaS, квартальний аналіз
+  // Project 2: SaaS, quarterly analysis
   const saas = await db.project.create({
     data: {
       ownerId: demo.id,

@@ -1,13 +1,13 @@
 /**
- * Регулярні операції: дати повторень від першої дати до кінцевої включно.
- * Якщо в місяці немає такого числа (31 у лютому), береться останній день місяця.
+ * Recurring operations: repetition dates from the first date to the end date inclusive.
+ * If a month lacks that day (31 in February), the month's last day is used.
  */
 
 export type Repeat = 'NONE' | 'MONTH' | 'QUARTER' | 'YEAR'
 
 export const REPEAT_MONTHS: Record<Exclude<Repeat, 'NONE'>, number> = { MONTH: 1, QUARTER: 3, YEAR: 12 }
 
-/** Найбільша кількість операцій, яку можна створити однією дією */
+/** Maximum number of operations a single action may create */
 export const MAX_REPEATS = 120
 
 export function addMonthsClamped(start: Date, months: number): Date {
@@ -17,7 +17,7 @@ export function addMonthsClamped(start: Date, months: number): Date {
   return new Date(Date.UTC(y, m, Math.min(start.getUTCDate(), lastDay)))
 }
 
-/** Дати серії; null — якщо повторень більше за MAX_REPEATS */
+/** Series dates; null if there would be more than MAX_REPEATS */
 export function repeatDates(start: Date, until: Date, repeat: Exclude<Repeat, 'NONE'>): Date[] | null {
   const step = REPEAT_MONTHS[repeat]
   const out: Date[] = []

@@ -5,7 +5,7 @@ import { useI18n } from './i18n.tsx'
 
 type Option = { value: string; label: string }
 
-/** Фільтр операцій: тип, місяць, категорія — зберігається в адресі сторінки */
+/** Operations filter (type, month, category), kept in the page URL */
 export function OpsFilter({
   base,
   type,
@@ -24,7 +24,7 @@ export function OpsFilter({
   const { t } = useI18n()
   const go = (next: { type?: string; month?: string; cat?: string }) => {
     const v = { type, month, cat, ...next }
-    // категорія іншого типу більше не підходить
+    // a category of another type no longer applies
     if (next.type !== undefined && v.cat && !categories.some((c) => c.value === v.cat && (!v.type || c.type === v.type))) v.cat = ''
     const q = new URLSearchParams()
     for (const [k, x] of Object.entries(v)) if (x) q.set(k, x)

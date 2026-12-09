@@ -1,8 +1,8 @@
 import 'server-only'
 
 /**
- * Інтеграція з відкритим API Національного банку України.
- * Курси кешуються в пам'яті, щоб не перевантажувати API.
+ * Integration with the National Bank of Ukraine's open API.
+ * Rates are cached in memory to avoid overloading the API.
  */
 
 export type CurrencyCode = 'UAH' | 'USD' | 'EUR'
@@ -20,10 +20,10 @@ async function fetchJson(url: string): Promise<unknown> {
   return res.json()
 }
 
-/** Курс 1 одиниці валюти у гривнях на дату (за даними НБУ) */
+/** UAH rate for 1 unit of a currency on a date (NBU data) */
 export async function getUahRate(currency: CurrencyCode, date: Date): Promise<number> {
   if (currency === 'UAH') return 1
-  // майбутні дати → курс на сьогодні
+  // future dates → today's rate
   const today = new Date()
   const d = date > today ? today : date
   const key = `${currency}:${yyyymmdd(d)}`
@@ -38,14 +38,14 @@ export async function getUahRate(currency: CurrencyCode, date: Date): Promise<nu
   return rate
 }
 
-/** Курс перерахунку з валюти операції у валюту проєкту */
+/** Conversion rate from the operation currency to the project currency */
 export async function getCrossRate(from: CurrencyCode, to: CurrencyCode, date: Date): Promise<number> {
   if (from === to) return 1
   const [a, b] = await Promise.all([getUahRate(from, date), getUahRate(to, date)])
   return a / b
 }
 
-/** Поточні курси основних валют для дашборду */
+/** Current rates of the main currencies for the dashboard */
 export async function getCurrentRates(): Promise<{ cc: string; rate: number; date: string }[] | null> {
   try {
     const data = (await fetchJson(`${BASE()}/exchange?json`)) as { cc: string; rate: number; exchangedate: string }[]
@@ -58,8 +58,8 @@ export async function getCurrentRates(): Promise<{ cc: string; rate: number; dat
 }
 
 /**
- * Облікова ставка НБУ, % річних — використовується як рекомендована ставка
- * дисконтування для нових проєктів. Якщо API недоступне — значення з конфігурації.
+ * NBU key policy rate, % per year, used as the suggested discount rate
+ * for new projects. Falls back to the configured value if the API is unavailable.
  */
 export async function getDiscountRate(): Promise<{ value: number; source: 'nbu' | 'config' }> {
   const fallback = { value: Number(process.env.NBU_DEFAULT_DISCOUNT_RATE || 15.5), source: 'config' as const }

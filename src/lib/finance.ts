@@ -1,11 +1,11 @@
 /**
- * Фінансовий модуль: агрегування грошових потоків і розрахунок показників
- * ефективності інвестицій. Чисті функції без доступу до БД — легко тестуються.
+ * Finance module: cash flow aggregation and investment efficiency
+ * indicators. Pure functions with no DB access, so they are easy to test.
  *
- * Позначення:
- *   CF_t  — чистий грошовий потік періоду t (доходи − витрати − інвестиції)
- *   r     — ставка дисконтування за період
- *   t = 0 — період початку проєкту
+ * Notation:
+ *   CF_t  — net cash flow of period t (income − expenses − investments)
+ *   r     — discount rate per period
+ *   t = 0 — the project start period
  */
 
 export type OperationKind = 'INCOME' | 'EXPENSE' | 'INVESTMENT'
@@ -14,7 +14,7 @@ export type Periodicity = 'MONTH' | 'QUARTER' | 'YEAR'
 export interface FlowItem {
   date: Date
   type: OperationKind
-  /** сума у валюті проєкту, завжди додатна */
+  /** amount in the project currency, always positive */
   amount: number
 }
 
@@ -24,7 +24,7 @@ export interface PeriodRow {
   income: number
   expense: number
   investment: number
-  /** доходи − витрати − інвестиції */
+  /** income − expenses − investments */
   net: number
   discountFactor: number
   discounted: number
@@ -36,21 +36,21 @@ export interface FinancialSummary {
   totalIncome: number
   totalExpense: number
   totalInvestment: number
-  /** операційний прибуток: доходи − витрати */
+  /** operating profit: income − expenses */
   profit: number
-  /** чистий результат з урахуванням інвестицій */
+  /** net result including investments */
   netResult: number
-  /** рентабельність продажів, % (прибуток / доходи) */
+  /** return on sales, % (profit / income) */
   salesMargin: number | null
-  /** рентабельність витрат, % (прибуток / витрати) */
+  /** return on costs, % (profit / expenses) */
   costProfitability: number | null
   npv: number
-  /** IRR, % річних */
+  /** IRR, % per year */
   irr: number | null
   pi: number | null
-  /** дисконтований строк окупності, у періодах */
+  /** discounted payback period, in periods */
   dppPeriods: number | null
-  /** дисконтований строк окупності, у роках */
+  /** discounted payback period, in years */
   dppYears: number | null
   roi: number | null
   periodRate: number
@@ -71,12 +71,12 @@ const MONTHS_PER_PERIOD: Record<Periodicity, number> = {
 
 const round2 = (x: number) => Math.round(x * 100) / 100
 
-/** Річна ставка (%) → ставка за період (частка), складні відсотки */
+/** Annual rate (%) → per-period rate (fraction), compounded */
 export function periodRateFromAnnual(annualPercent: number, periodicity: Periodicity): number {
   return Math.pow(1 + annualPercent / 100, 1 / PERIODS_PER_YEAR[periodicity]) - 1
 }
 
-/** Номер періоду операції відносно дати старту (операції до старту → період 0) */
+/** Period index of an operation relative to the start date (operations before the start → period 0) */
 export function periodIndex(start: Date, date: Date, periodicity: Periodicity): number {
   const months =
     (date.getUTCFullYear() - start.getUTCFullYear()) * 12 + (date.getUTCMonth() - start.getUTCMonth())
@@ -99,16 +99,16 @@ export function npv(rate: number, flows: number[]): number {
 }
 
 /**
- * IRR — ставка за період, за якої NPV = 0.
- * Метод Ньютона з резервною бісекцією. Повертає null, якщо потоки не змінюють знак
- * (тоді IRR не існує).
+ * IRR is the per-period rate at which NPV = 0.
+ * Newton's method with a bisection fallback. Returns null if the flows never change sign
+ * (IRR doesn't exist then).
  */
 export function irr(flows: number[]): number | null {
   const hasPos = flows.some((f) => f > 0)
   const hasNeg = flows.some((f) => f < 0)
   if (!hasPos || !hasNeg) return null
 
-  // Ньютон
+  // Newton
   let r = 0.1
   for (let i = 0; i < 100; i++) {
     let f = 0
@@ -126,7 +126,7 @@ export function irr(flows: number[]): number | null {
     r = next
   }
 
-  // Бісекція на [-0.9999; hi], розширюємо hi, доки не знайдемо зміну знака
+  // Bisection on [-0.9999; hi], widening hi until a sign change is found
   let lo = -0.9999
   let hi = 1
   let fLo = npv(lo, flows)
@@ -151,14 +151,14 @@ export function irr(flows: number[]): number | null {
   return (lo + hi) / 2
 }
 
-/** Ставка за період → річна ставка (частка) */
+/** Per-period rate → annual rate (fraction) */
 export function annualize(rate: number, periodicity: Periodicity): number {
   return Math.pow(1 + rate, PERIODS_PER_YEAR[periodicity]) - 1
 }
 
 /**
- * Дисконтований строк окупності (у періодах) з лінійною інтерполяцією
- * всередині періоду, коли накопичений дисконтований потік стає ≥ 0.
+ * Discounted payback period (in periods) with linear interpolation
+ * within the period where the cumulative discounted flow becomes ≥ 0.
  */
 export function discountedPayback(discounted: number[]): number | null {
   let cum = 0
@@ -232,10 +232,10 @@ export function analyze(
 
   const flows = periods.map((p) => p.net)
   const npvValue = npv(periodRate, flows)
-  // Без вкладень IRR не має змісту (виходять тисячі відсотків) — не показуємо його
+  // Without investments IRR is meaningless (thousands of percent), so it isn't shown
   const irrPeriod = totalInvestment > 0 ? irr(flows) : null
 
-  // PI = PV(операційних потоків) / PV(інвестицій)
+  // PI = PV(operating flows) / PV(investments)
   const pvOperating = periods.reduce((s, p) => s + (p.income - p.expense) * p.discountFactor, 0)
   const pvInvest = periods.reduce((s, p) => s + p.investment * p.discountFactor, 0)
 

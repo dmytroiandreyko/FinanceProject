@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Сканер секретів у репозиторії (без зовнішніх залежностей).
- *   node scripts/scan-secrets.mjs            — файли, що відстежуються git
- *   node scripts/scan-secrets.mjs --history  — плюс усі додані рядки в історії комітів
- * Знайдені значення маскуються. Код виходу 1, якщо є знахідки (для CI).
+ * Repository secret scanner (no external dependencies).
+ *   node scripts/scan-secrets.mjs            — files tracked by git
+ *   node scripts/scan-secrets.mjs --history  — plus every added line in the commit history
+ * Found values are masked. Exits with code 1 if anything is found (for CI).
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -22,7 +22,7 @@ const RULES = [
   ['Hard-coded secret', /(password|passwd|secret|api_?key|token|smtp_pass|client_secret)\s*[:=]\s*["'][^"'\s]{8,}["']/gi],
 ]
 
-/** Дозволені збіги: документовані локальні значення для розробки */
+/** Allowed matches: documented local development values */
 const ALLOW = [
   (rule, text) => rule === 'Database URL with password' && /@(localhost|127\.0\.0\.1|db)\b/.test(text) && /:postgres@/.test(text),
 ]
@@ -49,7 +49,7 @@ for (const file of git('ls-files').split('\n').filter(Boolean)) {
   try {
     scan(readFileSync(file, 'utf8'), file, findings)
   } catch {
-    /* бінарний або видалений файл */
+    /* binary or deleted file */
   }
 }
 

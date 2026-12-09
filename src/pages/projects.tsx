@@ -25,7 +25,7 @@ import { getCurrentRates, getDiscountRate } from '../server/nbu.ts'
 const muted = 'text-slate-500 dark:text-slate-400'
 const heading = 'text-slate-900 dark:text-slate-100'
 
-// ---------------------------------------------------------------- список
+// ---------------------------------------------------------------- list
 
 async function loadProjectCards(user: SessionUser) {
   const projects = await db.project.findMany({
@@ -222,7 +222,7 @@ export async function SharedPage({ user }: { user: SessionUser }) {
   )
 }
 
-// ---------------------------------------------------------------- форма проєкту
+// ---------------------------------------------------------------- project form
 
 function ProjectFields({ p, suggestedRate }: { p?: ProjectAnalytics['project']; suggestedRate: { value: number; source: string } }) {
   const f = fmt()
@@ -305,7 +305,7 @@ export async function ProjectEditPage({ id }: { id: string }) {
   )
 }
 
-// ---------------------------------------------------------------- деталі проєкту
+// ---------------------------------------------------------------- project details
 
 const TABS = [
   ['overview', 'tab.simple'],
@@ -405,9 +405,9 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
   )
 }
 
-// ---------------------------------------------------------------- простий огляд
+// ---------------------------------------------------------------- simple overview
 
-/** Відповідь на одне просте питання: велике число/дата і пояснення під ним */
+/** Answer to one simple question: a big number/date with an explanation below */
 function Answer({
   q,
   a,
@@ -447,7 +447,7 @@ function Simple({ a }: { a: ProjectAnalytics }) {
     </a>
   )
 
-  // 1. Окупність
+  // 1. Payback
   const payback =
     s.totalInvested === 0
       ? { a: t('simple.payback.noInvest'), note: <>{link('funding', t('simple.payback.addInvest'))}</>, tone: 'neutral' as const }
@@ -463,7 +463,7 @@ function Simple({ a }: { a: ProjectAnalytics }) {
             tone: 'bad' as const,
           }
 
-  // 2. Кредити
+  // 2. Loans
   const loans =
     s.loans.length === 0
       ? { a: t('simple.loans.none'), note: t('simple.loans.noneNote'), tone: 'neutral' as const }
@@ -475,7 +475,7 @@ function Simple({ a }: { a: ProjectAnalytics }) {
             tone: 'neutral' as const,
           }
 
-  // 3. Заробіток
+  // 3. Earnings
   const earn =
     s.avgMonthlyProfit === null
       ? { a: t('simple.earn.none'), note: <>{link('operations', t('simple.earn.add'))}</>, tone: 'neutral' as const }
@@ -485,7 +485,7 @@ function Simple({ a }: { a: ProjectAnalytics }) {
           tone: s.avgMonthlyProfit >= 0 ? ('good' as const) : ('bad' as const),
         }
 
-  // 4. Гроші на рахунку
+  // 4. Cash on hand
   const cash = !s.hasFunding
     ? { a: t('simple.cash.unknown'), note: <>{link('funding', t('simple.cash.addSources'))}</>, tone: 'neutral' as const }
     : (s.minCash ?? 0) >= 0
@@ -708,7 +708,7 @@ function Risk({ a }: { a: ProjectAnalytics }) {
   )
 }
 
-/** Крок аналізу: на скільки частин ділити час для графіків, таблиці потоків і розрахунку показників */
+/** Analysis step: how to split time for the charts, cash flow table and indicators */
 function PeriodSwitch({ projectId, tab, current }: { projectId: string; tab: string; current: Periodicity }) {
   const { t } = fmt()
   return (
@@ -754,8 +754,8 @@ function NoData({ projectId }: { projectId: string }) {
 }
 
 /**
- * Витрати внесено на довший строк, ніж доходи (наприклад, оренда на рік, а виручка — на 3 місяці).
- * Тоді останні місяці рахуються без доходів і графіки «падають» — пояснюємо чому і що зробити.
+ * Expenses were entered for a longer span than income (e.g. a year of rent but 3 months of revenue).
+ * The last months then have no income and the charts "drop", so explain why and what to do.
  */
 function IncomeGapNotice({ a }: { a: ProjectAnalytics }) {
   const f = fmt()
@@ -773,7 +773,7 @@ function IncomeGapNotice({ a }: { a: ProjectAnalytics }) {
   )
 }
 
-/** Без вкладених грошей окупність, PI та ROI не мають сенсу — підказуємо, де їх внести */
+/** Without invested money, payback, PI and ROI are meaningless, so hint where to enter it */
 function NoInvestmentNotice({ projectId }: { projectId: string }) {
   const { t } = fmt()
   return (
@@ -788,7 +788,7 @@ function NoInvestmentNotice({ projectId }: { projectId: string }) {
 
 const OPS_PAGE = 50
 
-/** Категорії для форми: найуживаніші в проєкті — першими, «Інше» — в кінці */
+/** Categories for the form: most used in the project first, "Other" last */
 async function loadFormCategories(a: ProjectAnalytics, types: ('INCOME' | 'EXPENSE' | 'INVESTMENT')[], locale: 'uk' | 'en') {
   const usage = new Map<string, number>()
   for (const o of a.operations) if (!o.item) usage.set(o.categoryId, (usage.get(o.categoryId) ?? 0) + 1)
@@ -826,7 +826,7 @@ async function Operations({
   const seriesSize = new Map<string, number>()
   for (const o of all) if (o.seriesId) seriesSize.set(o.seriesId, (seriesSize.get(o.seriesId) ?? 0) + 1)
 
-  // Фільтр: тип, місяць (РРРР-ММ), категорія
+  // Filter: type, month (YYYY-MM), category
   const list = all.filter(
     (o) => (!filter.type || o.type === filter.type) && (!filter.month || o.date.startsWith(filter.month)) && (!filter.cat || o.categoryId === filter.cat),
   )
@@ -851,7 +851,7 @@ async function Operations({
   const pageHref = (n: number) => `${base}&page=${n}`
   const categories = isOwner ? await loadFormCategories(a, [...types], f.locale) : []
   const editing = editId ? all.find((o) => o.id === editId && !o.item) : undefined
-  // Колонка «у валюті проєкту» потрібна лише тоді, коли є операції в іншій валюті
+  // The "in project currency" column is needed only when some operations use another currency
   const foreign = all.some((o) => o.currency !== p.currency)
   const typeTone = { INCOME: 'income', EXPENSE: 'expense', INVESTMENT: 'investment' } as const
 
@@ -975,7 +975,7 @@ async function Operations({
   )
 }
 
-// ---------------------------------------------------------------- фінансування
+// ---------------------------------------------------------------- financing
 
 async function Funding({
   a,
@@ -1007,7 +1007,7 @@ async function Funding({
   const totalInterest = a.financing.reduce((s, x) => s + (itemSchedule(x)?.totalInterest ?? 0), 0)
 
   const editing = editId ? a.financing.find((x) => x.id === editId) : undefined
-  // Вкладення, внесене вручну (як операція), редагується звичайною формою операції
+  // An investment entered manually (as an operation) is edited with the regular operation form
   const editingOp = editOpId ? manual.find((o) => o.id === editOpId) : undefined
   const investCategories = editingOp ? await loadFormCategories(a, ['INVESTMENT'], f.locale) : []
   const selected = itemId ? a.financing.find((x) => x.id === itemId) : undefined

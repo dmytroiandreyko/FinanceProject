@@ -6,12 +6,12 @@ import { createFormat } from '../lib/format.ts'
 
 const LocaleCtx = createContext<Locale>('uk')
 
-/** Передає мову з сервера клієнтським компонентам */
+/** Passes the locale from the server to client components */
 export function I18nProvider({ locale, children }: { locale: Locale; children: React.ReactNode }) {
   return <LocaleCtx.Provider value={locale}>{children}</LocaleCtx.Provider>
 }
 
-/** Переклад і форматери в клієнтських компонентах */
+/** Translation and formatters in client components */
 export function useI18n() {
   const locale = useContext(LocaleCtx)
   return useMemo(() => createFormat(locale), [locale])

@@ -8,10 +8,10 @@ import { t } from './i18n.ts'
 export type ProjectPermission = 'read' | 'write'
 
 /**
- * RBAC на рівні проєкту:
- *  - USER     — повний доступ лише до власних проєктів;
- *  - ANALYST  — тільки читання проєктів, до яких надано доступ;
- *  - ADMIN    — не має доступу до фінансових даних.
+ * Project-level RBAC:
+ *  - USER     — full access to own projects only;
+ *  - ANALYST  — read-only access to shared projects;
+ *  - ADMIN    — no access to financial data.
  */
 export async function requireProjectAccess(projectId: string, permission: ProjectPermission) {
   const user = requireUser('USER', 'ANALYST')
@@ -31,7 +31,7 @@ export async function requireProjectAccess(projectId: string, permission: Projec
   return { user, project, isOwner }
 }
 
-/** Проєкти, доступні користувачу для перегляду */
+/** Projects the user may view */
 export function visibleProjectsWhere(user: SessionUser) {
   if (user.role === 'USER') return { ownerId: user.id }
   if (user.role === 'ANALYST') return { access: { some: { userId: user.id } } }

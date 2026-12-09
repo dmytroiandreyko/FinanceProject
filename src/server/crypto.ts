@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
 
-/** Хеш пароля у форматі scrypt$<salt>$<hash> */
+/** Password hash in the scrypt$<salt>$<hash> format */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16)
   const hash = await scrypt(password, salt, 64)
@@ -23,7 +23,7 @@ export function randomToken(): string {
   return randomBytes(32).toString('base64url')
 }
 
-/** У БД зберігається лише SHA-256 від токена — витік БД не дає валідних токенів */
+/** Only the SHA-256 of a token is stored, so a DB leak yields no valid tokens */
 export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }

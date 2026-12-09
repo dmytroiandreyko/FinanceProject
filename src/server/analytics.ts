@@ -19,11 +19,11 @@ export interface ProjectAnalytics {
     ownerId: string
   }
   summary: FinancialSummary
-  /** проста аналітика по місяцях: окупність, кредити, гроші на рахунку */
+  /** simple monthly analytics: payback, loans, cash on hand */
   simple: SimpleOverview
-  /** період, у який припадає сьогоднішня дата (праворуч від нього — план); null, якщо сьогодні поза періодами */
+  /** period containing today's date (periods after it are planned); null if today is outside all periods */
   todayIndex: number | null
-  /** остання дата доходу та остання дата витрати чи вкладення (YYYY-MM-DD) */
+  /** last income date and last expense or investment date (YYYY-MM-DD) */
   lastIncome: string | null
   lastCost: string | null
   byCategory: { name: string; type: OperationKind; total: number }[]
@@ -39,7 +39,7 @@ export interface ProjectAnalytics {
     amountBase: number
     description: string
     seriesId: string | null
-    /** операція створена автоматично з запису «Фінансування» */
+    /** operation generated automatically from a Financing entry */
     item: { id: string; kind: FinancingKind; name: string } | null
   }[]
   financing: (FinancingItemData & { id: string })[]
@@ -49,8 +49,8 @@ const lastDate = (ops: { date: Date }[]) =>
   ops.length ? new Date(Math.max(...ops.map((o) => o.date.getTime()))).toISOString().slice(0, 10) : null
 
 /**
- * Завантажує проєкт з операціями та рахує всі показники (доступ перевіряє викликач).
- * periodicity — крок аналізу, вибраний на сторінці; без нього — останній збережений у проєкті.
+ * Loads the project with its operations and computes all indicators (the caller checks access).
+ * periodicity is the analysis step chosen on the page; if omitted, the one last saved in the project.
  */
 export async function loadProjectAnalytics(projectId: string, periodicity?: Periodicity): Promise<ProjectAnalytics> {
   const project = await db.project.findUniqueOrThrow({

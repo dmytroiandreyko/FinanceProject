@@ -12,8 +12,8 @@ type FormAction = (prev: ActionState, fd: FormData) => Promise<ActionState>
 const FormCtx = createContext<{ state: ActionState; pending: boolean }>({ state: null, pending: false })
 
 /**
- * Форма, що викликає Server Function через useActionState.
- * Працює і без JavaScript (прогресивне покращення).
+ * Form that calls a Server Function via useActionState.
+ * Works without JavaScript too (progressive enhancement).
  */
 export function ActionForm({
   action,
@@ -28,7 +28,7 @@ export function ActionForm({
   submitLabel: string
   className?: string
   hidden?: Record<string, string>
-  /** Викликається після успішного збереження (наприклад, щоб скинути власний стан полів) */
+  /** Called after a successful save (e.g. to reset the fields' own state) */
   onSuccess?: () => void
 }) {
   const [state, formAction, pending] = useActionState(action, null)
@@ -132,8 +132,8 @@ export function Field({ name, label, type = 'text', defaultValue, hint, options,
 type GuardResult = { ok: true; data: unknown } | { ok: false; error: string }
 
 /**
- * Кнопка видалення операції. Server Function викликається з id напряму —
- * без прив'язаної (зашифрованої) дії на кожен рядок таблиці.
+ * Delete-operation button. The Server Function is called with the id directly,
+ * without a bound (encrypted) action for every table row.
  */
 export function DeleteOperationButton({ projectId, operationId }: { projectId: string; operationId: string }) {
   const { t } = useI18n()
@@ -179,8 +179,8 @@ export function DeleteSeriesButton({ projectId, seriesId, count }: { projectId: 
 }
 
 /**
- * Кнопка для дії без форми (видалення, блокування…). Небезпечні дії
- * потребують повторного натискання для підтвердження.
+ * Button for a form-less action (delete, block…). Dangerous actions
+ * require a second click to confirm.
  */
 export function ActionButton({
   action,

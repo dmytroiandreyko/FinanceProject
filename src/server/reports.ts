@@ -7,7 +7,7 @@ import { fmt } from './i18n.ts'
 
 const require = createRequire(import.meta.url)
 
-/** Серверний API pdfmake 0.3: один екземпляр, шрифти задаються один раз, документ віддає Buffer */
+/** pdfmake 0.3 server API: a single instance, fonts set once, documents returned as a Buffer */
 type PdfMake = {
   setFonts(fonts: Record<string, Record<string, Buffer>>): void
   setUrlAccessPolicy(allow: (url: string) => boolean): void
@@ -19,7 +19,7 @@ let pdfMake: PdfMake | null = null
 function getPdfMake(): PdfMake {
   if (pdfMake) return pdfMake
   const pm = require('pdfmake') as PdfMake
-  // шрифт Roboto з пакета pdfmake підтримує кирилицю
+  // the Roboto font bundled with pdfmake supports Cyrillic
   const vfs = require('pdfmake/build/vfs_fonts.js') as Record<string, string>
   const font = (name: string) => Buffer.from(vfs[name], 'base64')
   pm.setFonts({
@@ -30,14 +30,14 @@ function getPdfMake(): PdfMake {
       bolditalics: font('Roboto-MediumItalic.ttf'),
     },
   })
-  // звіт не підвантажує зовнішніх ресурсів: забороняємо доступ до мережі та файлової системи (захист від SSRF і читання файлів)
+  // reports load no external resources: deny network and file system access (SSRF and file-read protection)
   pm.setUrlAccessPolicy(() => false)
   pm.setLocalAccessPolicy(() => false)
   pdfMake = pm
   return pm
 }
 
-/** Звіти формуються мовою користувача, що їх завантажує */
+/** Reports are generated in the language of the user downloading them */
 function indicatorRows(a: ProjectAnalytics, f: ReturnType<typeof fmt>) {
   const s = a.summary
   const c = a.project.currency

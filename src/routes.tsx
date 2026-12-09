@@ -1,8 +1,8 @@
 import type { Role, SessionUser } from './server/context.ts'
 
 /**
- * Таблиця маршрутів із правилами доступу (RBAC). Перевірка виконується на сервері
- * до рендеру сторінки; Server Functions додатково перевіряють права самостійно.
+ * Route table with access rules (RBAC). Checked on the server
+ * before rendering the page; Server Functions also check permissions themselves.
  */
 type Access = 'public' | 'guest' | Role[]
 

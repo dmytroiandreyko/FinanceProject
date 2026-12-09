@@ -1,4 +1,4 @@
-// Модель даних вебзастосунку фінансового аналізу бізнес-проєктів
+// Data model of the business project financial analysis web app
 
 generator client {
   provider = "prisma-client"
@@ -32,7 +32,7 @@ enum Periodicity {
   YEAR
 }
 
-/// Джерела грошей (OWN_FUNDS…LEASING, OTHER_SOURCE) і вкладення (EQUIPMENT, RENT, OTHER)
+/// Funding sources (OWN_FUNDS…LEASING, OTHER_SOURCE) and investments (EQUIPMENT, RENT, OTHER)
 enum FinancingKind {
   OWN_FUNDS
   LOAN
@@ -107,11 +107,11 @@ model AuthToken {
 model Category {
   id         String        @id @default(cuid())
   name       String
-  // назва англійською (порожня — показується українська)
+  // English name (if empty, the Ukrainian one is shown)
   nameEn     String        @default("")
   type       OperationType
   isActive   Boolean       @default(true)
-  // null — загальна категорія (керує адміністратор); інакше — власна категорія користувача
+  // null: shared category (managed by the admin); otherwise the user's own category
   ownerId    String?
   createdAt  DateTime      @default(now())
   owner      User?         @relation("CategoryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
@@ -127,7 +127,7 @@ model Project {
   name         String
   description  String          @default("")
   currency     Currency        @default(UAH)
-  // річна ставка дисконтування, %
+  // annual discount rate, %
   discountRate Decimal         @db.Decimal(7, 3)
   periodicity  Periodicity     @default(MONTH)
   startDate    DateTime        @db.Date
@@ -147,18 +147,18 @@ model Operation {
   projectId    String
   categoryId   String
   type         OperationType
-  // сума у валюті операції
+  // amount in the operation currency
   amount       Decimal        @db.Decimal(18, 2)
   currency     Currency
-  // курс перерахунку у валюту проєкту (за даними НБУ на дату операції)
+  // conversion rate to the project currency (NBU rate on the operation date)
   exchangeRate Decimal        @db.Decimal(18, 6)
-  // сума у валюті проєкту
+  // amount in the project currency
   amountBase   Decimal        @db.Decimal(18, 2)
   date         DateTime       @db.Date
   description  String         @default("")
-  // спільний ідентифікатор для регулярних операцій, створених однією дією
+  // shared id for recurring operations created by a single action
   seriesId     String?
-  // операція згенерована з запису вкладки «Фінансування» (кредит, оренда, обладнання…)
+  // operation generated from a Financing tab entry (loan, rent, equipment…)
   itemId       String?
   item         FinancingItem? @relation(fields: [itemId], references: [id], onDelete: Cascade)
   createdById  String
@@ -172,25 +172,25 @@ model Operation {
   @@index([itemId])
 }
 
-/// Запис вкладки «Фінансування»: звідки гроші та куди їх вкладено.
-/// З нього автоматично створюються операції (відсотки, оренда, вкладення).
+/// Financing tab entry: where the money comes from and where it is invested.
+/// Operations (interest, rent, investments) are generated from it automatically.
 model FinancingItem {
   id          String        @id @default(cuid())
   projectId   String
   kind        FinancingKind
   name        String
-  // сума кредиту / гранту / вартість обладнання / оренда на місяць — у валюті проєкту
+  // loan / grant amount, equipment cost or monthly rent, in the project currency
   amount      Decimal       @db.Decimal(18, 2)
   date        DateTime      @db.Date
-  // % річних (кредит, лізинг)
+  // annual interest, % (loan, leasing)
   rate        Decimal?      @db.Decimal(7, 3)
-  // строк у місяцях (кредит, лізинг, оренда) або строк служби (обладнання)
+  // term in months (loan, leasing, rent) or useful life (equipment)
   months      Int?
   graceMonths Int           @default(0)
   method      LoanMethod?
-  // депозит за оренду або аванс за лізингом
+  // rent deposit or leasing down payment
   upfront     Decimal?      @db.Decimal(18, 2)
-  // частка інвестора в бізнесі, %
+  // investor's equity share, %
   share       Decimal?      @db.Decimal(5, 2)
   createdAt   DateTime      @default(now())
   project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)

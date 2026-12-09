@@ -17,17 +17,17 @@ import { parseRenderRequest } from './request.tsx'
 
 export type RscPayload = {
   root: React.ReactNode
-  /** результат Server Function (виклик після гідрації) */
+  /** Server Function result (call after hydration) */
   returnValue?: { ok: boolean; data: unknown }
-  /** стан форми для прогресивного покращення (без JS) */
+  /** form state for progressive enhancement (no JS) */
   formState?: ReactFormState
-  /** серверний редирект для клієнтської навігації */
+  /** server redirect for client navigation */
   redirect?: string
 }
 
 export default { fetch: secureHandler }
 
-/** Заголовки безпеки для всіх відповідей: заборона вбудовування у фрейми, MIME-sniffing, витоку Referer */
+/** Security headers for every response: no framing, no MIME sniffing, no Referer leaks */
 const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
@@ -42,7 +42,7 @@ async function secureHandler(request: Request): Promise<Response> {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!res.headers.has(k)) res.headers.set(k, v)
     return res
   } catch {
-    // заголовки незмінні (наприклад, відповідь з fetch) — копіюємо відповідь
+    // headers are immutable (e.g. a fetch response): copy the response
     const copy = new Response(res.body, res)
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!copy.headers.has(k)) copy.headers.set(k, v)
     return copy
@@ -53,7 +53,7 @@ function clientIp(request: Request): string | null {
   return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || null
 }
 
-/** Захист від CSRF: POST-запити приймаються лише з того самого origin */
+/** CSRF protection: POST requests are accepted only from the same origin */
 function isSameOrigin(request: Request, url: URL): boolean {
   const origin = request.headers.get('origin')
   if (!origin) return true
@@ -116,7 +116,7 @@ async function handler(request: Request): Promise<Response> {
           actionStatus = 500
         }
       } else {
-        // прогресивне покращення: <form action={...}> до гідрації
+        // progressive enhancement: <form action={...}> before hydration
         const formData = await request.formData()
         const decodedAction = await decodeAction(formData)
         try {
@@ -128,7 +128,7 @@ async function handler(request: Request): Promise<Response> {
       }
     }
 
-    // маршрутизація після обробки дії: користувач міг увійти/вийти
+    // route after handling the action: the user may have signed in/out
     const route = resolveRoute(url, context.user)
 
     if (route.kind === 'redirect' && !renderRequest.isRsc && !renderRequest.isAction) {

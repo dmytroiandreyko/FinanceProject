@@ -9,7 +9,7 @@ export async function renderHTML(
   rscStream: ReadableStream<Uint8Array>,
   options: { formState?: ReactFormState; nonce?: string },
 ): Promise<{ stream: ReadableStream<Uint8Array>; status?: number }> {
-  // один потік — для SSR, другий вбудовується в HTML для гідрації
+  // one stream for SSR, the other is inlined into the HTML for hydration
   const [rscStream1, rscStream2] = rscStream.tee()
 
   let payload: Promise<RscPayload> | undefined

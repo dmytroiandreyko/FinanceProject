@@ -24,7 +24,7 @@ export type FinancingFormItem = {
 
 const label = 'block text-sm font-medium text-slate-700 dark:text-slate-300'
 
-/** Поле, значення якого потрібне для живого розрахунку (тому кероване) */
+/** Field whose value feeds the live calculation (hence controlled) */
 function Input({
   name,
   text,
@@ -94,7 +94,7 @@ export function FinancingForm({ projectId, currency, item }: { projectId: string
   const fields = KIND_FIELDS[v.kind]
   const num = (x: string) => (x.trim() === '' ? null : Number(x.replace(',', '.')))
 
-  // Живий розрахунок: платіж, переплата, знос
+  // Live calculation: payment, overpayment, depreciation
   const preview = useMemo(() => {
     const amount = num(v.amount)
     if (!amount || amount <= 0) return null

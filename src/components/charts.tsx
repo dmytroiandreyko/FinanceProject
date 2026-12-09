@@ -20,11 +20,11 @@ import { intlLocale } from '../i18n/index.ts'
 import { useI18n } from './i18n.tsx'
 
 /**
- * Палітра під теплу «паперову» тему: синій — доходи, теракотовий — витрати,
- * бірюзовий — інвестиції. Перевірено валідатором палітр для обох тем
- * (смуга яскравості, насиченість, розрізнення при дальтонізмі, контраст із фоном).
- * Для темної теми — окремі кроки тих самих відтінків, а не інверсія.
- * Колір закріплений за сутністю, а не за порядком появи.
+ * Palette for the teal/pastel theme: teal for income, peach for expenses,
+ * lilac for investments. Checked with a palette validator for both themes
+ * (lightness band, saturation, color-blind distinguishability, contrast with the background).
+ * The dark theme uses separate steps of the same hues rather than an inversion.
+ * Colors are bound to the entity, not to the order of appearance.
  */
 const PALETTE = {
   light: { income: '#2a9d8f', expense: '#e76f51', investment: '#7b61e0', grid: '#e1e6e8', axis: '#6c7b81', zero: '#9aa7ac', cursor: '#eef1f2' },
@@ -47,7 +47,7 @@ function isDarkNow() {
   return theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 }
 
-/** Поточна тема з урахуванням системного налаштування; на сервері — світла */
+/** Current theme, honoring the system setting; light on the server */
 function usePalette() {
   const dark = useSyncExternalStore(subscribeTheme, isDarkNow, () => false)
   return dark ? PALETTE.dark : PALETTE.light
@@ -104,7 +104,7 @@ const isPlan = (i: number, todayIndex?: number | null) => todayIndex !== null &&
 
 const legendFmt = (v: string) => <span className="text-xs text-slate-700 dark:text-slate-300">{v}</span>
 
-/** Вертикальна лінія «сьогодні»: праворуч від неї — запланові (майбутні) періоди */
+/** Vertical "today" line: periods to the right of it are planned (future) */
 function TodayLine({ periods, todayIndex, color, text }: { periods: Period[]; todayIndex?: number | null; color: string; text: string }) {
   if (todayIndex === null || todayIndex === undefined || !periods[todayIndex] || todayIndex >= periods.length - 1) return null
   return <ReferenceLine x={periods[todayIndex].label} stroke={color} strokeDasharray="3 3" label={{ value: text, position: 'top', fill: color, fontSize: 11 }} />
@@ -139,8 +139,8 @@ export function CashFlowChart({ periods, currency, todayIndex }: { periods: Peri
 export type SimpleChartRow = { label: string; profit: number; cash: number }
 
 /**
- * Проста аналітика: прибуток за місяць (стовпці; синій — заробили, теракотовий — збиток)
- * і гроші на рахунку наприкінці місяця (лінія, якщо внесено джерела фінансування).
+ * Simple analytics: monthly profit (bars; teal for profit, peach for loss)
+ * and cash on hand at month end (line, shown if funding sources were entered).
  */
 export function SimpleChart({
   rows,
@@ -240,13 +240,13 @@ export function CategoryChart({
   )
 }
 
-// ---------------------------------------------------------------- аналіз ризиків
+// ---------------------------------------------------------------- risk analysis
 
 export type TornadoRow = { name: string; npvLow: number; npvHigh: number }
 
 /**
- * Tornado-діаграма: для кожного чинника — відхилення NPV від базового значення,
- * якщо чинник зменшився (−Δ) чи збільшився (+Δ). Вісь підписана абсолютним NPV.
+ * Tornado chart: for each factor, the NPV deviation from the base value
+ * when the factor decreases (−Δ) or increases (+Δ). The axis is labeled with absolute NPV.
  */
 export function TornadoChart({ rows, baseNpv, delta, currency }: { rows: TornadoRow[]; baseNpv: number; delta: number; currency: string }) {
   const C = usePalette()
@@ -298,7 +298,7 @@ export function TornadoChart({ rows, baseNpv, delta, currency }: { rows: Tornado
   )
 }
 
-/** Гістограма розподілу NPV за результатами моделювання Монте-Карло */
+/** Histogram of the NPV distribution from the Monte Carlo simulation */
 export function NpvHistogram({ bins, total, currency }: { bins: { x0: number; x1: number; count: number }[]; total: number; currency: string }) {
   const C = usePalette()
   const { t } = useI18n()

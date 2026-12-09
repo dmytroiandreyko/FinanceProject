@@ -8,7 +8,7 @@ import { t } from './i18n.ts'
 export const SESSION_COOKIE = 'sid'
 const SESSION_TTL_DAYS = 30
 
-/** Помилка доступу — перетворюється на зрозуміле повідомлення в інтерфейсі */
+/** Access error, turned into a readable message in the UI */
 export class AccessError extends Error {
   constructor(message = t('err.forbidden')) {
     super(message)
@@ -16,7 +16,7 @@ export class AccessError extends Error {
   }
 }
 
-/** Визначає користувача за cookie сесії (викликається один раз на запит) */
+/** Resolves the user from the session cookie (called once per request) */
 export async function resolveSession(request: Request): Promise<{ user: SessionUser | null; sessionId: string | null }> {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE]
   if (!token) return { user: null, sessionId: null }
@@ -60,7 +60,7 @@ export function currentUser(): SessionUser | null {
   return ctx().user
 }
 
-/** Гарантує автентифікацію та (за потреби) одну з ролей. Перевірка лише на сервері. */
+/** Ensures authentication and (optionally) one of the roles. Server-side check only. */
 export function requireUser(...roles: Role[]): SessionUser {
   const user = ctx().user
   if (!user) throw new AccessError(t('err.loginRequired'))
@@ -71,7 +71,7 @@ export function requireUser(...roles: Role[]): SessionUser {
   return user
 }
 
-// ---- просте обмеження частоти спроб входу (захист від перебору паролів) ----
+// ---- simple sign-in rate limit (brute-force protection) ----
 const attempts = new Map<string, { count: number; until: number }>()
 const MAX_ATTEMPTS = 5
 const WINDOW_MS = 15 * 60 * 1000
