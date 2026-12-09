@@ -72,7 +72,7 @@ export function CategoryName({ id, name, nameEn }: { id: string; name: string; n
   )
 }
 
-/** Прокручує горизонтальну смугу вкладок так, щоб активна вкладка була видимою (на вузьких екранах) */
+/** Scrolls the horizontal tab strip so the active tab is visible (on narrow screens) */
 export function ScrollActiveTab({ navLabel }: { navLabel: string }) {
   useEffect(() => {
     const nav = document.querySelector(`nav[aria-label="${CSS.escape(navLabel)}"]`)

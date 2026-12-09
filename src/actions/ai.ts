@@ -14,7 +14,7 @@ const historySchema = z
   .max(20)
   .refine((h) => h[h.length - 1].role === 'user')
 
-// обмеження частоти: не більше 15 запитів на 10 хвилин на користувача (безкоштовні ліміти провайдера невеликі)
+// rate limit: at most 15 requests per 10 minutes per user (free provider quotas are small)
 const WINDOW_MS = 10 * 60 * 1000
 const MAX_REQUESTS = 15
 const usage = new Map<string, number[]>()
@@ -28,7 +28,7 @@ function takeQuota(userId: string) {
   return true
 }
 
-/** Повідомлення AI-помічнику; доступ — як на читання проєкту (власник або аналітик з доступом) */
+/** Message to the AI assistant; requires project read access (owner or analyst with access) */
 export async function askAssistantAction(projectId: unknown, history: unknown) {
   return guard(async () => {
     const id = idSchema.parse(projectId)

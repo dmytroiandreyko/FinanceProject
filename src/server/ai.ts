@@ -24,7 +24,7 @@ type ApiMessage =
   | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
   | { role: 'tool'; tool_call_id: string; content: string }
 
-/** Помилка, яку можна показати користувачу (ключ словника) */
+/** Error safe to show to the user (i18n dictionary key) */
 export class AiError extends Error {
   key: 'ai.err.limit' | 'ai.err.unavailable' | 'ai.err.config'
   constructor(key: AiError['key']) {
@@ -36,7 +36,7 @@ export class AiError extends Error {
 const r2 = (x: number | null) => (x === null ? null : Math.round(x * 100) / 100)
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s)
 
-/** Стисле зведення проєкту для моделі: показники, періоди, категорії, найбільші операції */
+/** Compact project summary for the model: indicators, periods, categories, largest operations */
 function projectContext(a: ProjectAnalytics) {
   const s = a.summary
   const ops = a.operations
@@ -70,7 +70,7 @@ function projectContext(a: ProjectAnalytics) {
       minCash: a.simple.hasFunding ? r2(a.simple.minCash) : null,
       minCashMonth: a.simple.hasFunding ? (a.simple.minCashMonth?.toISOString().slice(0, 7) ?? null) : null,
     },
-    // останні 36 періодів — достатньо для трендів і не роздуває запит
+    // last 36 periods: enough for trends without bloating the request
     periods: s.periods.slice(-36).map((p) => ({ period: p.label, income: r2(p.income), expense: r2(p.expense), investment: r2(p.investment), net: r2(p.net) })),
     byCategory: a.byCategory.slice(0, 25),
     operationsCount: ops.length,
@@ -178,7 +178,7 @@ async function callModel(messages: ApiMessage[]) {
   return msg
 }
 
-/** Відповідь помічника на розмову про проєкт */
+/** Assistant reply to a conversation about the project */
 export async function askAssistant(a: ProjectAnalytics, history: ChatTurn[]): Promise<string> {
   if (!aiEnabled()) throw new AiError('ai.err.config')
   const messages: ApiMessage[] = [{ role: 'system', content: systemPrompt(a) }, ...history]

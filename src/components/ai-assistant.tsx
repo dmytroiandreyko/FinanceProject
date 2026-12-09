@@ -9,7 +9,7 @@ type Turn = { role: 'user' | 'assistant'; content: string }
 
 const QUICK: DictKey[] = ['ai.quick.analyze', 'ai.quick.explain', 'ai.quick.whatif', 'ai.quick.cut']
 
-/** **жирний** усередині рядка — без HTML-ін'єкцій (React екранує текст) */
+/** Inline **bold** without HTML injection (React escapes the text) */
 function Inline({ text }: { text: string }) {
   return (
     <>
@@ -20,7 +20,7 @@ function Inline({ text }: { text: string }) {
   )
 }
 
-/** Мінімальний Markdown: абзаци та списки «- » / «1. » */
+/** Minimal Markdown: paragraphs and "- " / "1. " lists */
 function Answer({ text }: { text: string }) {
   const blocks: { list: boolean; lines: string[] }[] = []
   for (const raw of text.split('\n')) {
@@ -100,7 +100,7 @@ export function AiAssistant({ projectId, projectName, enabled }: { projectId: st
     setInput('')
     setError(null)
     start(async () => {
-      // надсилаємо лише останні 12 реплік — досить для контексту й не впираємось у ліміти
+      // send only the last 12 turns: enough context while staying within limits
       const r = await askAssistantAction(projectId, next.slice(-12))
       if (r.ok) setTurns((cur) => [...cur, { role: 'assistant', content: r.data }])
       else setError(r.error)
