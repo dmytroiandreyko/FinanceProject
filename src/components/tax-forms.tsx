@@ -1,44 +1,41 @@
 'use client'
 
-import { deleteEmployeeAction, saveEmployeeAction, saveTaxSettingsAction } from '../actions/taxes.ts'
-import type { DictKey } from '../i18n/index.ts'
-import { TAX_REGIMES, type TaxRegime } from '../lib/taxes.ts'
-import { ActionButton, ActionForm, Field, useFormState } from './form.tsx'
+import { useState, useTransition } from 'react'
+import { deleteEmployeeAction, saveEmployeeAction, setPayrollInOpsAction } from '../actions/taxes.ts'
+import { ActionButton, ActionForm, Field } from './form.tsx'
 import { useI18n } from './i18n.tsx'
+import { Switch } from './ui/switch.tsx'
 
-function PayrollCheckbox({ checked }: { checked: boolean }) {
+/** Auto-saving switch: salaries are already entered as operations, so only the employer's ЄСВ is added */
+export function PayrollSwitch({ projectId, checked }: { projectId: string; checked: boolean }) {
   const { t } = useI18n()
-  const { state } = useFormState()
-  const value = state?.values?.payrollInOps
+  const [on, setOn] = useState(checked)
+  const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
   return (
-    <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300">
-      <input
-        type="checkbox"
-        name="payrollInOps"
-        defaultChecked={value === undefined ? checked : value === 'on'}
-        className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-indigo-600 dark:border-slate-600"
+    <div className="flex items-start gap-3 text-sm">
+      <Switch
+        id="payroll-in-ops"
+        checked={on}
+        disabled={pending}
+        className="mt-0.5"
+        onCheckedChange={(v) => {
+          setOn(v)
+          start(async () => {
+            const res = await setPayrollInOpsAction(projectId, v)
+            if (!res.ok) {
+              setOn(!v)
+              setError(res.error)
+            } else setError(null)
+          })
+        }}
       />
-      <span>
+      <label htmlFor="payroll-in-ops" className="cursor-pointer text-slate-700 dark:text-slate-300">
         {t('tax.payrollInOps')}
         <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{t('tax.payrollInOpsHint')}</span>
-      </span>
-    </label>
-  )
-}
-
-export function TaxSettingsForm({ projectId, regime, payrollInOps }: { projectId: string; regime: TaxRegime; payrollInOps: boolean }) {
-  const { t } = useI18n()
-  return (
-    <ActionForm action={saveTaxSettingsAction} submitLabel={t('common.save')} hidden={{ projectId }}>
-      <Field
-        name="taxRegime"
-        label={t('tax.regime')}
-        defaultValue={regime}
-        options={TAX_REGIMES.map((r) => ({ value: r, label: t(`tax.regime.${r}` as DictKey) }))}
-        hint={t('tax.regimeHint')}
-      />
-      <PayrollCheckbox checked={payrollInOps} />
-    </ActionForm>
+        {error && <span className="mt-1 block text-xs text-red-600 dark:text-red-400">{error}</span>}
+      </label>
+    </div>
   )
 }
 
@@ -60,7 +57,7 @@ export function EmployeeForm({
       <Field name="role" label={t('tax.emp.role')} defaultValue={employee?.role} placeholder={t('tax.emp.rolePh')} required />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field name="count" label={t('tax.emp.count')} type="number" defaultValue={employee?.count ?? 1} required />
-        <Field name="salary" label={t('tax.emp.salary')} type="amount" defaultValue={employee?.salary} hint={t('tax.emp.salaryHint')} required />
+        <Field name="salary" label={t('tax.emp.salary')} type="amount" defaultValue={employee?.salary} required />
         <Field name="startDate" label={t('tax.emp.start')} type="date" defaultValue={employee?.startDate ?? today} required />
         <Field name="endDate" label={t('tax.emp.end')} type="date" defaultValue={employee?.endDate ?? ''} hint={t('tax.emp.endHint')} />
       </div>

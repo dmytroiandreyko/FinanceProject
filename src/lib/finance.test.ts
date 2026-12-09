@@ -3,10 +3,13 @@ import {
   analyze,
   annualize,
   discountedPayback,
+  inflationFactor,
+  inflationSummary,
   irr,
   npv,
   periodIndex,
   periodRateFromAnnual,
+  realRate,
   type FlowItem,
 } from './finance'
 
@@ -94,5 +97,36 @@ describe('analyze', () => {
     expect(res.dppYears).not.toBeNull()
     expect(res.dppYears!).toBeGreaterThan(1)
     expect(res.dppYears!).toBeLessThan(3)
+  })
+})
+
+describe('inflation (Fisher)', () => {
+  it('real rate from nominal rate and inflation', () => {
+    // (1.155 / 1.10) − 1 = 5 %
+    expect(realRate(15.5, 10)).toBeCloseTo(5, 10)
+    expect(realRate(10, 0)).toBeCloseTo(10, 10)
+  })
+
+  it('price growth factor by months since the start', () => {
+    const start = new Date(Date.UTC(2026, 0, 1))
+    expect(inflationFactor(start, new Date(Date.UTC(2026, 0, 20)), 12)).toBe(1)
+    expect(inflationFactor(start, new Date(Date.UTC(2027, 0, 5)), 12)).toBeCloseTo(1.12, 10)
+    expect(inflationFactor(start, new Date(Date.UTC(2025, 5, 1)), 12)).toBe(1)
+  })
+
+  it('deflated result and real IRR; NPV is the same in real terms', () => {
+    const start = new Date(Date.UTC(2026, 0, 1))
+    const items: FlowItem[] = [
+      { date: start, type: 'INVESTMENT', amount: 1000 },
+      { date: new Date(Date.UTC(2027, 0, 1)), type: 'INCOME', amount: 1210 },
+    ]
+    const s = analyze(items, { start, periodicity: 'YEAR', annualDiscountRate: 10 })
+    const i = inflationSummary(s, { rate: 10, indexed: false, annualDiscountRate: 10, periodicity: 'YEAR' })
+    expect(i.realDiscountRate).toBe(0)
+    expect(i.realNetResult).toBeCloseTo(100, 2) // −1000 + 1210 / 1.1
+    expect(s.irr).toBeCloseTo(21, 1)
+    expect(i.realIrr).toBeCloseTo(10, 1)
+    // real NPV at the real rate (0 %) equals the nominal NPV
+    expect(i.realNetResult).toBeCloseTo(s.npv, 1)
   })
 })

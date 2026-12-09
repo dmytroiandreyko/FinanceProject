@@ -76,6 +76,17 @@ export function periodRateFromAnnual(annualPercent: number, periodicity: Periodi
   return Math.pow(1 + annualPercent / 100, 1 / PERIODS_PER_YEAR[periodicity]) - 1
 }
 
+/** Fisher equation: real rate (%) from a nominal rate and inflation, both % per year */
+export function realRate(nominalPercent: number, inflationPercent: number): number {
+  return ((1 + nominalPercent / 100) / (1 + inflationPercent / 100) - 1) * 100
+}
+
+/** Price growth since the start date at an annual inflation rate: (1 + i)^(months / 12) */
+export function inflationFactor(start: Date, date: Date, annualPercent: number): number {
+  const months = (date.getUTCFullYear() - start.getUTCFullYear()) * 12 + date.getUTCMonth() - start.getUTCMonth()
+  return Math.pow(1 + annualPercent / 100, Math.max(0, months) / 12)
+}
+
 /** Period index of an operation relative to the start date (operations before the start → period 0) */
 export function periodIndex(start: Date, date: Date, periodicity: Periodicity): number {
   const months =
@@ -215,6 +226,46 @@ export function buildPeriods(
     row.investment = round2(row.investment)
   }
   return rows
+}
+
+export interface InflationSummary {
+  /** expected inflation, % per year */
+  rate: number
+  /** income and expenses were grown with inflation */
+  indexed: boolean
+  /** real discount rate, % per year (Fisher) */
+  realDiscountRate: number
+  /** real IRR, % per year */
+  realIrr: number | null
+  /** operating profit and net result in start-date money */
+  realProfit: number
+  realNetResult: number
+}
+
+/**
+ * Inflation view of the results: nominal flows are deflated to start-date money.
+ * NPV does not change: real flows discounted at the real rate give the same value.
+ */
+export function inflationSummary(
+  s: FinancialSummary,
+  opts: { rate: number; indexed: boolean; annualDiscountRate: number; periodicity: Periodicity },
+): InflationSummary {
+  const pr = periodRateFromAnnual(opts.rate, opts.periodicity)
+  let realProfit = 0
+  let realNet = 0
+  s.periods.forEach((p, t) => {
+    const d = Math.pow(1 + pr, t)
+    realProfit += (p.income - p.expense) / d
+    realNet += p.net / d
+  })
+  return {
+    rate: opts.rate,
+    indexed: opts.indexed,
+    realDiscountRate: round2(realRate(opts.annualDiscountRate, opts.rate)),
+    realIrr: s.irr === null ? null : round2(realRate(s.irr, opts.rate)),
+    realProfit: round2(realProfit),
+    realNetResult: round2(realNet),
+  }
 }
 
 export function analyze(

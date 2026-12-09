@@ -7,9 +7,11 @@ import { FinancingForm } from '../components/financing-form.tsx'
 import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
 import { OpsFilter } from '../components/ops-filter.tsx'
+import { PeriodPicker } from '../components/period-picker.tsx'
 import { RiskPanel } from '../components/risk.tsx'
-import { DeleteEmployeeButton, EmployeeForm, TaxSettingsForm } from '../components/tax-forms.tsx'
+import { DeleteEmployeeButton, EmployeeForm, PayrollSwitch } from '../components/tax-forms.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
+import { Switch } from '../components/ui/switch.tsx'
 import type { DictKey } from '../i18n/index.ts'
 import { categoryLabel, sortCategories, visibleCategoriesWhere } from '../lib/category.ts'
 import type { Periodicity } from '../lib/finance.ts'
@@ -22,7 +24,7 @@ import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics
 import type { SessionUser } from '../server/context.ts'
 import { db } from '../server/db.ts'
 import { fmt } from '../server/i18n.ts'
-import { getCurrentRates, getDiscountRate } from '../server/nbu.ts'
+import { getCurrentRates, getDiscountRate, getInflation } from '../server/nbu.ts'
 
 const muted = 'text-slate-500 dark:text-slate-400'
 const heading = 'text-slate-900 dark:text-slate-100'
@@ -230,10 +232,13 @@ function ProjectFields({
   p,
   regime = 'NONE',
   suggestedRate,
+  inflation,
 }: {
   p?: ProjectAnalytics['project']
   regime?: TaxRegime
   suggestedRate: { value: number; source: string }
+  /** latest actual inflation from the NBU, suggested for new projects */
+  inflation: { value: number; month: string } | null
 }) {
   const f = fmt()
   const { t } = f
@@ -270,19 +275,40 @@ function ProjectFields({
           hint={t('pform.taxHint')}
         />
       </div>
+      <div className="sm:col-span-2">
+        <Field
+          name="inflationRate"
+          label={t('pform.inflation')}
+          type="number"
+          step="0.1"
+          defaultValue={p ? (p.inflationRate ?? '') : (inflation?.value ?? '')}
+          hint={
+            inflation
+              ? t('pform.inflationNbu', { rate: f.num(inflation.value), month: f.month(new Date(inflation.month)) })
+              : t('pform.inflationHint')
+          }
+        />
+      </div>
+      <div className="flex items-start gap-3 text-sm sm:col-span-2">
+        <Switch id="f-indexOps" name="indexOps" defaultChecked={p?.indexOps ?? false} className="mt-0.5" />
+        <label htmlFor="f-indexOps" className="cursor-pointer text-slate-700 dark:text-slate-300">
+          {t('pform.indexOps')}
+          <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{t('pform.indexOpsHint')}</span>
+        </label>
+      </div>
     </div>
   )
 }
 
 export async function ProjectNewPage() {
   const { t } = fmt()
-  const rate = await getDiscountRate()
+  const [rate, inflation] = await Promise.all([getDiscountRate(), getInflation()])
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title={t('pform.newTitle')} />
       <Card>
         <ActionForm action={createProjectAction} submitLabel={t('pform.create')}>
-          <ProjectFields suggestedRate={rate} />
+          <ProjectFields suggestedRate={rate} inflation={inflation} />
         </ActionForm>
       </Card>
     </div>
@@ -292,7 +318,7 @@ export async function ProjectNewPage() {
 export async function ProjectEditPage({ id }: { id: string }) {
   const { t } = fmt()
   await requireProjectAccess(id, 'write')
-  const [a, rate] = await Promise.all([loadProjectAnalytics(id), getDiscountRate()])
+  const [a, rate, inflation] = await Promise.all([loadProjectAnalytics(id), getDiscountRate(), getInflation()])
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader
@@ -305,7 +331,7 @@ export async function ProjectEditPage({ id }: { id: string }) {
       />
       <Card>
         <ActionForm action={updateProjectAction} submitLabel={t('common.save')} hidden={{ projectId: id }}>
-          <ProjectFields p={a.project} regime={a.taxes.regime} suggestedRate={rate} />
+          <ProjectFields p={a.project} regime={a.taxes.regime} suggestedRate={rate} inflation={inflation} />
         </ActionForm>
       </Card>
       <Card title={t('pform.danger')}>
@@ -328,9 +354,11 @@ export async function ProjectEditPage({ id }: { id: string }) {
 
 const TABS = [
   ['overview', 'tab.simple'],
-  ['funding', 'tab.funding'],
+  // data entry: everyday cash flow first, then funding sources and taxes
   ['operations', 'tab.operations'],
+  ['funding', 'tab.funding'],
   ['taxes', 'tab.taxes'],
+  // analysis built on that data
   ['analytics', 'tab.overview'],
   ['risk', 'tab.risk'],
   ['access', 'tab.access'],
@@ -341,9 +369,10 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
   const { t } = f
   const { isOwner } = await requireProjectAccess(id, 'read')
   const period = periodicitySchema.safeParse(url.searchParams.get('period'))
-  const a = await loadProjectAnalytics(id, period.success ? period.data : undefined)
-  const p = a.project
   const tab = TABS.find(([k]) => k === url.searchParams.get('tab'))?.[0] ?? 'overview'
+  const atParam = url.searchParams.get('at')
+  const a = await loadProjectAnalytics(id, period.success ? period.data : undefined, tab === 'analytics' && atParam ? Number(atParam) : null)
+  const p = a.project
   const periodQuery = period.success ? `?period=${period.data}` : ''
   const visibleTabs = TABS.filter(([k]) => k !== 'access' || isOwner)
 
@@ -401,10 +430,31 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
         ))}
       </nav>
       <ScrollActiveTab navLabel={t('project.tabs')} />
-      {(tab === 'analytics' || tab === 'risk') && <PeriodSwitch projectId={id} tab={tab} current={p.periodicity} />}
+      {(tab === 'analytics' || tab === 'risk') && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <PeriodSwitch projectId={id} tab={tab} current={p.periodicity} />
+          {tab === 'analytics' && a.operations.length > 0 && (
+            <PeriodPicker
+              href={`/projects/${id}?tab=analytics&period=${p.periodicity}`}
+              labels={a.summary.periods.map((r) => r.label)}
+              current={a.selectedIndex}
+            />
+          )}
+        </div>
+      )}
       </div>
 
       <AiAssistant projectId={id} projectName={p.name} enabled={aiEnabled()} />
+      {p.analysisStart && ['overview', 'analytics', 'risk', 'taxes'].includes(tab) && (
+        <p className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          {t('project.earlyOps', { from: a.summary.periods[0]?.label ?? f.date(p.analysisStart), start: f.date(p.startDate) })}{' '}
+          {isOwner && (
+            <a href={`/projects/${id}/edit`} className="link">
+              {t('project.earlyOpsFix')}
+            </a>
+          )}
+        </p>
+      )}
       {tab === 'overview' && <Simple a={a} />}
       {tab === 'analytics' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
@@ -587,31 +637,55 @@ function Overview({ a }: { a: ProjectAnalytics }) {
   ] as const
 
   const noInvest = s.totalInvestment === 0
+  const sel = a.selectedIndex
+  const row = sel === null ? null : s.periods[sel]
+  // the top cards follow the picked period; efficiency indicators always cover the whole project
+  const income = row ? row.income : s.totalIncome
+  const expense = row ? row.expense : s.totalExpense
+  const profit = Math.round((income - expense) * 100) / 100
+  const margin = income > 0 ? (profit / income) * 100 : null
+  const costProfitability = expense > 0 ? (profit / expense) * 100 : null
   return (
     <div className="space-y-6">
       {noInvest && <NoInvestmentNotice projectId={a.project.id} />}
       <IncomeGapNotice a={a} />
+      {row && (
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className={`text-base font-semibold ${heading}`}>{t('period.for', { period: row.label })}</h2>
+          <a href={`/projects/${a.project.id}?tab=analytics&period=${a.project.periodicity}`} className="link text-sm">
+            {t('period.showAll')}
+          </a>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t('stat.income')} value={f.money(s.totalIncome, c)} tone="info" info={t('stat.income.info')} />
-        <Stat label={t('stat.expense')} value={f.money(s.totalExpense, c)} info={t('stat.expense.info')} />
+        <Stat label={t('stat.income')} value={f.money(income, c)} tone="info" info={t('stat.income.info')} />
+        <Stat
+          label={t('stat.expense')}
+          value={f.money(expense, c)}
+          hint={row && row.investment > 0 ? t('period.investment', { amount: f.money(row.investment, c) }) : undefined}
+          info={t('stat.expense.info')}
+        />
         <Stat
           label={t('stat.profit')}
-          value={f.money(s.profit, c)}
-          tone={tone(s.profit, (x) => x >= 0)}
+          value={f.money(profit, c)}
+          tone={tone(profit, (x) => x >= 0)}
           hint={t('stat.profit.hint')}
           info={t('stat.profit.info')}
         />
         <Stat
           label={t('stat.margin')}
-          value={f.pct(s.salesMargin)}
-          hint={t('stat.margin.hint', { value: f.pct(s.costProfitability) })}
-          tone={tone(s.salesMargin, (x) => x >= 0)}
+          value={f.pct(margin === null ? null : Math.round(margin * 100) / 100)}
+          hint={t('stat.margin.hint', { value: f.pct(costProfitability === null ? null : Math.round(costProfitability * 100) / 100) })}
+          tone={tone(margin, (x) => x >= 0)}
           info={t('stat.margin.info')}
         />
       </div>
 
       <div>
-        <h2 className={`mb-3 text-sm font-semibold ${heading}`}>{t('stat.efficiency', { amount: f.money(s.totalInvestment, c) })}</h2>
+        <h2 className={`mb-3 text-sm font-semibold ${heading}`}>
+          {t('stat.efficiency', { amount: f.money(s.totalInvestment, c) })}
+          {row && <span className={`ml-1 font-normal ${muted}`}>· {t('period.wholeNote')}</span>}
+        </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Stat
             label="NPV"
@@ -651,20 +725,22 @@ function Overview({ a }: { a: ProjectAnalytics }) {
         </div>
       </div>
 
+      <InflationBlock a={a} />
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={t('chart.cashflow')}>
-          <CashFlowChart periods={s.periods} currency={c} todayIndex={a.todayIndex} />
+          <CashFlowChart periods={s.periods} currency={c} todayIndex={a.todayIndex} selected={sel} />
           {a.todayIndex !== null && a.todayIndex < s.periods.length - 1 && <p className={`mt-2 text-xs ${muted}`}>{t('chart.planNote')}</p>}
         </Card>
         <Card title={t('chart.payback')}>
-          <PaybackChart periods={s.periods} currency={c} todayIndex={a.todayIndex} />
+          <PaybackChart periods={s.periods} currency={c} todayIndex={a.todayIndex} selected={sel} />
           <p className={`mt-2 text-xs ${muted}`}>{t('chart.paybackNote')}</p>
         </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {kinds.map(([type, kind]) => (
-          <Card key={type} title={t(`chart.byCategory.${type}`)}>
+          <Card key={type} title={row ? `${t(`chart.byCategory.${type}`)} · ${row.label}` : t(`chart.byCategory.${type}`)}>
             <CategoryChart data={cat(type)} currency={c} kind={kind} />
           </Card>
         ))}
@@ -685,7 +761,7 @@ function Overview({ a }: { a: ProjectAnalytics }) {
             </thead>
             <tbody>
               {s.periods.map((r) => (
-                <tr key={r.index}>
+                <tr key={r.index} className={r.index === sel ? 'bg-indigo-50 font-medium dark:bg-indigo-500/10' : undefined}>
                   <td className="whitespace-nowrap">{r.label}</td>
                   <td className="text-right">{f.num(r.income)}</td>
                   <td className="text-right">{f.num(r.expense)}</td>
@@ -704,6 +780,53 @@ function Overview({ a }: { a: ProjectAnalytics }) {
           </table>
         </div>
       </Card>
+    </div>
+  )
+}
+
+/** Results in start-date money: real rate, real IRR and deflated profit (Fisher equation) */
+function InflationBlock({ a }: { a: ProjectAnalytics }) {
+  const f = fmt()
+  const { t } = f
+  const c = a.project.currency
+  const s = a.summary
+  const i = a.inflation
+  const muted = 'text-slate-500 dark:text-slate-400'
+  if (!i) {
+    return <p className={`text-xs ${muted}`}>{t('infl.off')}</p>
+  }
+  return (
+    <div>
+      <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('infl.title')}</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          label={t('infl.rate')}
+          value={f.pct(i.rate)}
+          hint={t(i.indexed ? 'infl.indexed' : 'infl.notIndexed')}
+          info={t('infl.rate.info')}
+        />
+        <Stat
+          label={t('infl.realRate')}
+          value={f.pct(i.realDiscountRate)}
+          hint={t('infl.nominal', { value: f.pct(a.project.discountRate) })}
+          info={t('infl.realRate.info')}
+        />
+        <Stat
+          label={t('infl.realIrr')}
+          value={f.pct(i.realIrr)}
+          tone={i.realIrr === null ? 'neutral' : i.realIrr >= i.realDiscountRate ? 'good' : 'bad'}
+          hint={i.realIrr === null ? t('stat.irr.none') : t('infl.nominal', { value: f.pct(s.irr) })}
+          info={t('infl.realIrr.info')}
+        />
+        <Stat
+          label={t('infl.realNet')}
+          value={f.money(i.realNetResult, c)}
+          tone={i.realNetResult >= 0 ? 'good' : 'bad'}
+          hint={t('infl.nominalMoney', { value: f.money(s.netResult, c) })}
+          info={t('infl.realNet.info')}
+        />
+      </div>
+      <p className={`mt-2 text-xs ${muted}`}>{t('infl.note')}</p>
     </div>
   )
 }
@@ -733,7 +856,7 @@ function Risk({ a }: { a: ProjectAnalytics }) {
 function PeriodSwitch({ projectId, tab, current }: { projectId: string; tab: string; current: Periodicity }) {
   const { t } = fmt()
   return (
-    <div className="mb-2 flex items-center gap-2 text-sm">
+    <div className="flex items-center gap-2 text-sm">
       <span className={muted} title={t('period.info')}>
         {t('period.label')}
       </span>
@@ -1277,9 +1400,6 @@ function Taxes({ a, isOwner, editId }: { a: ProjectAnalytics; isOwner: boolean; 
       <div className="grid gap-6 lg:grid-cols-3">
         {isOwner && (
           <div className="min-w-0 space-y-6 lg:order-2">
-            <Card title={t('tax.settings')}>
-              <TaxSettingsForm projectId={p.id} regime={regime} payrollInOps={payrollInOps} />
-            </Card>
             <Card
               title={editing ? t('tax.emp.edit') : t('tax.emp.new')}
               actions={
@@ -1296,12 +1416,26 @@ function Taxes({ a, isOwner, editId }: { a: ProjectAnalytics; isOwner: boolean; 
         )}
 
         <div className={`min-w-0 space-y-6 ${isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
-          <Card title={t('tax.regime.title', { regime: t(`tax.regime.${regime}` as DictKey) })}>
+          <Card
+            title={t('tax.regime.title', { regime: t(`tax.regime.${regime}` as DictKey) })}
+            actions={
+              isOwner && (
+                <a href={`/projects/${p.id}/edit`} className="link text-xs">
+                  {t('tax.regime.change')}
+                </a>
+              )
+            }
+          >
             <p className={`text-sm leading-relaxed ${muted}`}>{t(`tax.regime.${regime}.how` as DictKey)}</p>
             {regime === 'FOP1' && employees.length > 0 && <p className="mt-2 text-sm text-peach-700 dark:text-peach-300">{t('tax.fop1Staff')}</p>}
           </Card>
 
           <Card title={t('tax.emp.title')}>
+            {isOwner && (
+              <div className="mb-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+                <PayrollSwitch projectId={p.id} checked={payrollInOps} />
+              </div>
+            )}
             {employees.length === 0 ? (
               <p className={`text-sm ${muted}`}>{t('tax.emp.empty')}</p>
             ) : (

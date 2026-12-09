@@ -102,6 +102,16 @@ function TooltipBox({
 
 const isPlan = (i: number, todayIndex?: number | null) => todayIndex !== null && todayIndex !== undefined && i > todayIndex
 
+/** Bar opacity: the picked period stays bright, the rest fade; planned periods are lighter */
+const barOpacity = (i: number, todayIndex?: number | null, selected?: number | null) =>
+  selected !== null && selected !== undefined ? (i === selected ? 1 : 0.25) : isPlan(i, todayIndex) ? 0.4 : 1
+
+/** Marks the picked period on a line chart */
+function SelectedLine({ periods, selected, color }: { periods: Period[]; selected?: number | null; color: string }) {
+  if (selected === null || selected === undefined || !periods[selected]) return null
+  return <ReferenceLine x={periods[selected].label} stroke={color} strokeWidth={2} label={{ value: periods[selected].label, position: 'top', fill: color, fontSize: 11 }} />
+}
+
 const legendFmt = (v: string) => <span className="text-xs text-slate-700 dark:text-slate-300">{v}</span>
 
 /** Vertical "today" line: periods to the right of it are planned (future) */
@@ -110,7 +120,17 @@ function TodayLine({ periods, todayIndex, color, text }: { periods: Period[]; to
   return <ReferenceLine x={periods[todayIndex].label} stroke={color} strokeDasharray="3 3" label={{ value: text, position: 'top', fill: color, fontSize: 11 }} />
 }
 
-export function CashFlowChart({ periods, currency, todayIndex }: { periods: Period[]; currency: string; todayIndex?: number | null }) {
+export function CashFlowChart({
+  periods,
+  currency,
+  todayIndex,
+  selected,
+}: {
+  periods: Period[]
+  currency: string
+  todayIndex?: number | null
+  selected?: number | null
+}) {
   const C = usePalette()
   const { t } = useI18n()
   const { compact } = useNumberFormats()
@@ -126,11 +146,12 @@ export function CashFlowChart({ periods, currency, todayIndex }: { periods: Peri
         {(['income', 'expense', 'investment'] as const).map((k) => (
           <Bar key={k} dataKey={k} name={t(`col.${k}`)} fill={C[k]} radius={[4, 4, 0, 0]} maxBarSize={18}>
             {periods.map((p, i) => (
-              <Cell key={p.label} fillOpacity={isPlan(i, todayIndex) ? 0.4 : 1} />
+              <Cell key={p.label} fillOpacity={barOpacity(i, todayIndex, selected)} />
             ))}
           </Bar>
         ))}
         <TodayLine periods={periods} todayIndex={todayIndex} color={C.axis} text={t('chart.today')} />
+        <SelectedLine periods={periods} selected={selected} color={C.income} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -182,7 +203,17 @@ export function SimpleChart({
   )
 }
 
-export function PaybackChart({ periods, currency, todayIndex }: { periods: Period[]; currency: string; todayIndex?: number | null }) {
+export function PaybackChart({
+  periods,
+  currency,
+  todayIndex,
+  selected,
+}: {
+  periods: Period[]
+  currency: string
+  todayIndex?: number | null
+  selected?: number | null
+}) {
   const C = usePalette()
   const { t } = useI18n()
   const { compact } = useNumberFormats()
@@ -196,6 +227,7 @@ export function PaybackChart({ periods, currency, todayIndex }: { periods: Perio
         <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(v)} width={56} />
         <ReferenceLine y={0} stroke={C.zero} strokeDasharray="4 4" />
         <TodayLine periods={periods} todayIndex={todayIndex} color={C.axis} text={t('chart.today')} />
+        <SelectedLine periods={periods} selected={selected} color={C.income} />
         <Tooltip content={<TooltipBox currency={currency} />} />
         <Legend formatter={legendFmt} iconType="plainline" />
         <Line type="monotone" dataKey="cumulative" name={t('chart.cumulative')} stroke={C.income} strokeWidth={2} dot={false} activeDot={dot} />

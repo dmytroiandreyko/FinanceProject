@@ -58,6 +58,35 @@ export async function getCurrentRates(): Promise<{ cc: string; rate: number; dat
 }
 
 /**
+ * Latest consumer price inflation in Ukraine, % year over year (NBU statistics).
+ * The response for month M carries the figures of month M − 1, so `month` is shifted back.
+ */
+export async function getInflation(): Promise<{ value: number; month: string } | null> {
+  if (inflationHit && Date.now() - inflationHit.at < TTL) return inflationHit.data
+  const now = new Date()
+  try {
+    for (let back = 0; back < 4; back++) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1))
+      const ym = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+      const rows = (await fetchJson(`${BASE()}/inflation?period=m&date=${ym}&json`)) as Record<string, unknown>[]
+      const row = Array.isArray(rows)
+        ? rows.find((r) => r.id_api === 'prices_price_cpi_' && r.mcrd081 === 'Total' && !r.ku && r.tzep === 'PCCM_')
+        : undefined
+      const value = Number(row?.value)
+      if (!row || !Number.isFinite(value)) continue
+      const of = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1))
+      const data = { value, month: of.toISOString().slice(0, 10) }
+      inflationHit = { data, at: Date.now() }
+      return data
+    }
+  } catch {
+    // API unavailable: the field simply has no suggestion
+  }
+  return null
+}
+let inflationHit: { data: { value: number; month: string }; at: number } | null = null
+
+/**
  * NBU key policy rate, % per year, used as the suggested discount rate
  * for new projects. Falls back to the configured value if the API is unavailable.
  */

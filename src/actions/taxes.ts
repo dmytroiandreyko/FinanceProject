@@ -1,19 +1,24 @@
 'use server'
 
-import { employeeSchema, idSchema, taxSettingsSchema } from '../lib/schemas.ts'
+import { z } from 'zod'
+import { employeeSchema, idSchema } from '../lib/schemas.ts'
 import { requireProjectAccess } from '../server/access.ts'
 import { formAction, guard, UserError } from '../server/action-utils.ts'
 import { audit } from '../server/audit.ts'
 import { db } from '../server/db.ts'
 import { t } from '../server/i18n.ts'
 
-/** Tax regime and payroll mode; taxes are recomputed from the operations on the next load */
-export const saveTaxSettingsAction = formAction(taxSettingsSchema, async (data) => {
-  const { project } = await requireProjectAccess(data.projectId, 'write')
-  await db.project.update({ where: { id: project.id }, data: { taxRegime: data.taxRegime, payrollInOps: data.payrollInOps } })
-  await audit('TAX_SETTINGS_SAVE', { entity: 'Project', entityId: project.id, details: { regime: data.taxRegime, payrollInOps: data.payrollInOps } })
-  return { ok: true, message: t('msg.taxSaved') }
-})
+/** Payroll mode; the tax regime itself is set in the project settings */
+export async function setPayrollInOpsAction(projectId: unknown, value: unknown) {
+  return guard(async () => {
+    const pid = idSchema.parse(projectId)
+    const on = z.boolean().parse(value)
+    await requireProjectAccess(pid, 'write')
+    await db.project.update({ where: { id: pid }, data: { payrollInOps: on } })
+    await audit('TAX_SETTINGS_SAVE', { entity: 'Project', entityId: pid, details: { payrollInOps: on } })
+    return null
+  })
+}
 
 /** Create or edit a staff group */
 export const saveEmployeeAction = formAction(employeeSchema, async (data) => {

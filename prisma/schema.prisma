@@ -145,6 +145,10 @@ model Project {
   taxRegime    TaxRegime       @default(NONE)
   // salaries are already entered as operations: compute only the payroll taxes on top
   payrollInOps Boolean         @default(false)
+  // expected inflation, % per year; null: inflation is not taken into account
+  inflationRate Decimal?       @db.Decimal(6, 3)
+  // entered income and expenses are in start-date prices: grow them with inflation
+  indexOps     Boolean         @default(false)
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   owner        User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)

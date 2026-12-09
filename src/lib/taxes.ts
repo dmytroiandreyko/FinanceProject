@@ -65,6 +65,8 @@ export interface TaxInput {
   employees: TaxEmployee[]
   /** salaries are already entered as operations: only the employer's ЄСВ is added */
   payrollInOps: boolean
+  /** salary growth factor for a month (inflation indexing); 1 if omitted */
+  salaryIndex?: (month: Date) => number
 }
 
 export interface TaxLine {
@@ -88,7 +90,7 @@ export function staffEsv(salary: number, year: number) {
 export const netSalary = (salary: number) => round(salary * (1 - RATES.pit - RATES.militaryStaff))
 
 /** Monthly tax and payroll lines for the whole project horizon */
-export function computeTaxes({ regime, start, operations, employees, payrollInOps }: TaxInput): TaxLine[] {
+export function computeTaxes({ regime, start, operations, employees, payrollInOps, salaryIndex }: TaxInput): TaxLine[] {
   if (regime === 'NONE' && employees.length === 0) return []
   const income = new Map<number, number>()
   const expense = new Map<number, number>()
@@ -125,10 +127,12 @@ export function computeTaxes({ regime, start, operations, employees, payrollInOp
     // payroll
     let payroll = 0
     let esvStaff = 0
+    const grow = salaryIndex ? salaryIndex(month) : 1
     for (const e of employees) {
       if (e.startDate.getTime() > monthEnd || (e.endDate && e.endDate.getTime() < month.getTime())) continue
-      payroll += e.salary * e.count
-      esvStaff += staffEsv(e.salary, y) * e.count
+      const salary = e.salary * grow
+      payroll += salary * e.count
+      esvStaff += staffEsv(salary, y) * e.count
     }
     if (!payrollInOps) push(k, 'SALARY', payroll)
     push(k, 'ESV_STAFF', esvStaff)

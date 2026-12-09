@@ -58,6 +58,12 @@ export const projectSchema = z.object({
   periodicity: periodicitySchema.optional(),
   startDate: isoDate,
   taxRegime: z.enum(['NONE', 'FOP1', 'FOP2', 'FOP3', 'FOP3_VAT', 'FOP_GENERAL', 'COMPANY']).optional(),
+  // empty field: inflation is not taken into account
+  inflationRate: z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'string' ? v.replace(',', '.') : v),
+    z.coerce.number({ message: 'v.number' }).min(0, 'v.rateNegative').max(200, 'v.rateTooBig').nullable(),
+  ),
+  indexOps: z.preprocess((v) => v === 'on' || v === true, z.boolean()),
 })
 
 /** Money fields arrive grouped with spaces ("1 000 000,50") from AmountInput */
@@ -120,14 +126,6 @@ export const financingSchema = z
       ctx.addIssue({ code: 'custom', path: ['upfront'], message: 'v.advanceTooBig' })
     }
   })
-
-/** Tax settings of a project (Taxes tab) */
-export const taxSettingsSchema = z.object({
-  projectId: id,
-  taxRegime: z.enum(['NONE', 'FOP1', 'FOP2', 'FOP3', 'FOP3_VAT', 'FOP_GENERAL', 'COMPANY']),
-  // an unchecked checkbox is simply absent from the form data
-  payrollInOps: z.preprocess((v) => v === 'on' || v === 'true', z.boolean()),
-})
 
 /** Hired staff: a group of people in one role with the same gross salary */
 export const employeeSchema = z

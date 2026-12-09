@@ -2,7 +2,16 @@ import 'server-only'
 import { categoryLabel } from '../lib/category.ts'
 import type { FinancingItemData, FinancingKind } from '../lib/financing.ts'
 import { simpleOverview, type SimpleOverview } from '../lib/simple.ts'
-import { analyze, periodIndex, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
+import {
+  analyze,
+  inflationFactor,
+  inflationSummary,
+  periodIndex,
+  type FinancialSummary,
+  type InflationSummary,
+  type OperationKind,
+  type Periodicity,
+} from '../lib/finance.ts'
 import { computeTaxes, lineDate, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
@@ -17,10 +26,19 @@ export interface ProjectAnalytics {
     discountRate: number
     periodicity: Periodicity
     startDate: string
+    /** earlier date the analysis starts from when operations precede the project start; null otherwise */
+    analysisStart: string | null
     ownerName: string
     ownerId: string
+    /** expected inflation, % per year; null if not taken into account */
+    inflationRate: number | null
+    indexOps: boolean
   }
   summary: FinancialSummary
+  /** period picked on the analytics tab (index in summary.periods); null: the whole project */
+  selectedIndex: number | null
+  /** results in start-date money; null if no inflation is set */
+  inflation: InflationSummary | null
   /** simple monthly analytics: payback, loans, cash on hand */
   simple: SimpleOverview
   /** period containing today's date (periods after it are planned); null if today is outside all periods */
@@ -28,6 +46,7 @@ export interface ProjectAnalytics {
   /** last income date and last expense or investment date (YYYY-MM-DD) */
   lastIncome: string | null
   lastCost: string | null
+  /** category totals of the selected period (or of the whole project) */
   byCategory: { name: string; type: OperationKind; total: number }[]
   operations: {
     id: string
@@ -60,8 +79,9 @@ const lastDate = (ops: { date: Date }[]) =>
 /**
  * Loads the project with its operations and computes all indicators (the caller checks access).
  * periodicity is the analysis step chosen on the page; if omitted, the one last saved in the project.
+ * at is the index of one period to show category totals for; out-of-range values mean the whole project.
  */
-export async function loadProjectAnalytics(projectId: string, periodicity?: Periodicity): Promise<ProjectAnalytics> {
+export async function loadProjectAnalytics(projectId: string, periodicity?: Periodicity, at?: number | null): Promise<ProjectAnalytics> {
   const project = await db.project.findUniqueOrThrow({
     where: { id: projectId },
     include: {
@@ -75,30 +95,49 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
     },
   })
   const discountRate = Number(project.discountRate)
+  // operations dated before the project start would all be lumped into its first period,
+  // so the analysis starts at the earliest operation or hire instead
+  const start = new Date(
+    Math.min(
+      project.startDate.getTime(),
+      ...project.operations.map((o) => o.date.getTime()),
+      ...project.employees.map((e) => e.startDate.getTime()),
+    ),
+  )
   const locale = ctx().locale
-  const realOps = project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) }))
+  const inflation = project.inflationRate === null ? null : Number(project.inflationRate)
+  // indexing: entered income/expenses and salaries are in start-date prices and grow with inflation;
+  // investments and Financing-generated payments (loan schedules, contracts) stay as entered
+  const indexed = inflation !== null && inflation > 0 && project.indexOps
+  const grow = (d: Date) => (indexed ? inflationFactor(start, d, inflation) : 1)
+  const amountOf = (o: (typeof project.operations)[number]) =>
+    Number(o.amountBase) * (o.type !== 'INVESTMENT' && !o.itemId ? grow(o.date) : 1)
+  const baseOps = project.operations.map((o) => ({ date: o.date, type: o.type, amount: amountOf(o) }))
   const employees = project.employees.map((e) => ({ ...e, salary: Number(e.salary) }))
   // taxes and payroll are derived from the operations on every load, so they always follow the income
   const taxLines = computeTaxes({
     regime: project.taxRegime,
-    start: project.startDate,
-    operations: realOps,
+    start,
+    operations: baseOps,
     employees,
     payrollInOps: project.payrollInOps,
+    salaryIndex: indexed ? grow : undefined,
   })
-  const allOps = [...realOps, ...taxLines.map((l) => ({ date: lineDate(l), type: 'EXPENSE' as const, amount: l.amount }))]
-  const summary = analyze(
-    allOps,
-    { start: project.startDate, periodicity: periodicity ?? project.periodicity, annualDiscountRate: discountRate, locale },
-  )
+  const allOps = [...baseOps, ...taxLines.map((l) => ({ date: lineDate(l), type: 'EXPENSE' as const, amount: l.amount }))]
+  const step = periodicity ?? project.periodicity
+  const summary = analyze(allOps, { start, periodicity: step, annualDiscountRate: discountRate, locale })
 
+  const selectedIndex = at !== undefined && at !== null && Number.isInteger(at) && at >= 0 && at < summary.periods.length ? at : null
+  const inSelected = (d: Date) => selectedIndex === null || periodIndex(start, d, step) === selectedIndex
   const cats = new Map<string, { name: string; type: OperationKind; total: number }>()
   for (const o of project.operations) {
+    if (!inSelected(o.date)) continue
     const c = cats.get(o.categoryId) ?? { name: categoryLabel(o.category, locale), type: o.type, total: 0 }
-    c.total += Number(o.amountBase)
+    c.total += amountOf(o)
     cats.set(o.categoryId, c)
   }
   for (const l of taxLines) {
+    if (!inSelected(lineDate(l))) continue
     const c = cats.get(`tax:${l.kind}`) ?? { name: t(`tax.kind.${l.kind}`), type: 'EXPENSE' as const, total: 0 }
     c.total += l.amount
     cats.set(`tax:${l.kind}`, c)
@@ -113,10 +152,18 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       discountRate,
       periodicity: periodicity ?? project.periodicity,
       startDate: project.startDate.toISOString().slice(0, 10),
+      analysisStart: start < project.startDate ? start.toISOString().slice(0, 10) : null,
       ownerName: project.owner.name,
       ownerId: project.ownerId,
+      inflationRate: inflation,
+      indexOps: project.indexOps,
     },
     summary,
+    selectedIndex,
+    inflation:
+      inflation === null
+        ? null
+        : inflationSummary(summary, { rate: inflation, indexed, annualDiscountRate: discountRate, periodicity: step }),
     simple: simpleOverview(
       allOps,
       project.financing.map((x) => ({
@@ -134,8 +181,8 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
     ),
     todayIndex: (() => {
       const now = new Date()
-      if (now < project.startDate) return null
-      const i = periodIndex(project.startDate, now, periodicity ?? project.periodicity)
+      if (now < start) return null
+      const i = periodIndex(start, now, periodicity ?? project.periodicity)
       return i < summary.periods.length ? i : null
     })(),
     lastIncome: lastDate(project.operations.filter((o) => o.type === 'INCOME')),
