@@ -3,8 +3,10 @@ import { categoryLabel } from '../lib/category.ts'
 import type { FinancingItemData, FinancingKind } from '../lib/financing.ts'
 import { simpleOverview, type SimpleOverview } from '../lib/simple.ts'
 import { analyze, periodIndex, type FinancialSummary, type OperationKind, type Periodicity } from '../lib/finance.ts'
+import { computeTaxes, lineDate, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
+import { t } from './i18n.ts'
 
 export interface ProjectAnalytics {
   project: {
@@ -43,6 +45,13 @@ export interface ProjectAnalytics {
     item: { id: string; kind: FinancingKind; name: string } | null
   }[]
   financing: (FinancingItemData & { id: string })[]
+  /** tax settings, staff and the monthly tax/payroll lines added to the analytics as expenses */
+  taxes: {
+    regime: TaxRegime
+    payrollInOps: boolean
+    employees: { id: string; role: string; count: number; salary: number; startDate: string; endDate: string | null }[]
+    lines: { month: string; kind: TaxKind; amount: number }[]
+  }
 }
 
 const lastDate = (ops: { date: Date }[]) =>
@@ -62,12 +71,24 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
       },
       financing: { orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] },
+      employees: { orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }] },
     },
   })
   const discountRate = Number(project.discountRate)
   const locale = ctx().locale
+  const realOps = project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) }))
+  const employees = project.employees.map((e) => ({ ...e, salary: Number(e.salary) }))
+  // taxes and payroll are derived from the operations on every load, so they always follow the income
+  const taxLines = computeTaxes({
+    regime: project.taxRegime,
+    start: project.startDate,
+    operations: realOps,
+    employees,
+    payrollInOps: project.payrollInOps,
+  })
+  const allOps = [...realOps, ...taxLines.map((l) => ({ date: lineDate(l), type: 'EXPENSE' as const, amount: l.amount }))]
   const summary = analyze(
-    project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) })),
+    allOps,
     { start: project.startDate, periodicity: periodicity ?? project.periodicity, annualDiscountRate: discountRate, locale },
   )
 
@@ -76,6 +97,11 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
     const c = cats.get(o.categoryId) ?? { name: categoryLabel(o.category, locale), type: o.type, total: 0 }
     c.total += Number(o.amountBase)
     cats.set(o.categoryId, c)
+  }
+  for (const l of taxLines) {
+    const c = cats.get(`tax:${l.kind}`) ?? { name: t(`tax.kind.${l.kind}`), type: 'EXPENSE' as const, total: 0 }
+    c.total += l.amount
+    cats.set(`tax:${l.kind}`, c)
   }
 
   return {
@@ -92,7 +118,7 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
     },
     summary,
     simple: simpleOverview(
-      project.operations.map((o) => ({ date: o.date, type: o.type, amount: Number(o.amountBase) })),
+      allOps,
       project.financing.map((x) => ({
         kind: x.kind,
         name: x.name,
@@ -144,5 +170,18 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       upfront: x.upfront === null ? null : Number(x.upfront),
       share: x.share === null ? null : Number(x.share),
     })),
+    taxes: {
+      regime: project.taxRegime,
+      payrollInOps: project.payrollInOps,
+      employees: employees.map((e) => ({
+        id: e.id,
+        role: e.role,
+        count: e.count,
+        salary: e.salary,
+        startDate: e.startDate.toISOString().slice(0, 10),
+        endDate: e.endDate ? e.endDate.toISOString().slice(0, 10) : null,
+      })),
+      lines: taxLines.map((l) => ({ month: l.month.toISOString().slice(0, 10), kind: l.kind, amount: l.amount })),
+    },
   }
 }

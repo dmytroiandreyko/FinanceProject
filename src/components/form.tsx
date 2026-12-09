@@ -4,6 +4,8 @@ import React, { createContext, useActionState, useContext, useEffect, useState, 
 import type { ActionState } from '../lib/action-state.ts'
 import { deleteFinancingAction } from '../actions/financing.ts'
 import { deleteOperationAction, deleteSeriesAction } from '../actions/operations.ts'
+import { AmountInput } from './amount-input.tsx'
+import { DateInput } from './date-input.tsx'
 import { useI18n } from './i18n.tsx'
 import { navigate } from './navigate.ts'
 
@@ -115,6 +117,19 @@ export function Field({ name, label, type = 'text', defaultValue, hint, options,
         </select>
       ) : textarea ? (
         <textarea {...common} rows={3} />
+      ) : type === 'date' ? (
+        <DateInput
+          key={value}
+          id={id}
+          name={name}
+          defaultValue={value}
+          required={rest.required}
+          aria-invalid={common['aria-invalid']}
+          aria-describedby={common['aria-describedby']}
+          className={error ? 'border-red-400 dark:border-red-500/60' : ''}
+        />
+      ) : type === 'amount' ? (
+        <AmountInput {...common} key={value} defaultValue={value} />
       ) : (
         <input {...common} type={type} />
       )}

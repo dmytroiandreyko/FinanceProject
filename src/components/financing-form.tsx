@@ -5,6 +5,9 @@ import { saveFinancingAction } from '../actions/financing.ts'
 import type { DictKey } from '../i18n/index.ts'
 import { itemSchedule, KIND_FIELDS, monthlyDepreciation, SOURCE_KINDS, USE_KINDS, type FinancingKind } from '../lib/financing.ts'
 import type { LoanMethod } from '../lib/loan.ts'
+import { normalizeAmount } from '../lib/amount.ts'
+import { AmountInput } from './amount-input.tsx'
+import { DateInput } from './date-input.tsx'
 import { ActionForm, useFormState } from './form.tsx'
 import { useI18n } from './i18n.tsx'
 
@@ -52,6 +55,19 @@ function Input({
         {text}
       </label>
       <div className="relative">
+        {type === 'date' ? (
+          <DateInput id={`fin-${name}`} name={name} value={value} onChange={onChange} required aria-invalid={error ? true : undefined} className={error ? 'border-red-400 dark:border-red-500/60' : ''} />
+        ) : type === 'amount' ? (
+          <AmountInput
+            id={`fin-${name}`}
+            name={name}
+            value={value}
+            placeholder={placeholder}
+            onChange={onChange}
+            aria-invalid={error ? true : undefined}
+            className={`input ${suffix ? 'pr-12' : ''} ${error ? 'border-red-400 dark:border-red-500/60' : ''}`}
+          />
+        ) : (
         <input
           id={`fin-${name}`}
           name={name}
@@ -64,6 +80,7 @@ function Input({
           aria-invalid={error ? true : undefined}
           className={`input ${suffix ? 'pr-10' : ''} ${error ? 'border-red-400 dark:border-red-500/60' : ''}`}
         />
+        )}
         {suffix && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-slate-500">{suffix}</span>}
       </div>
       {error ? <p className="text-xs text-red-600 dark:text-red-400">{error}</p> : hint && <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
@@ -92,7 +109,7 @@ export function FinancingForm({ projectId, currency, item }: { projectId: string
   const [v, setV] = useState(init)
   const set = (k: keyof ReturnType<typeof init>) => (x: string) => setV((s) => ({ ...s, [k]: x }))
   const fields = KIND_FIELDS[v.kind]
-  const num = (x: string) => (x.trim() === '' ? null : Number(x.replace(',', '.')))
+  const num = (x: string) => (x.trim() === '' ? null : Number(normalizeAmount(x)))
 
   // Live calculation: payment, overpayment, depreciation
   const preview = useMemo(() => {
@@ -140,6 +157,7 @@ export function FinancingForm({ projectId, currency, item }: { projectId: string
       hidden={{ projectId, itemId: item?.id ?? '' }}
       onSuccess={() => setV(init())}
     >
+      <Input name="name" type="text" text={t('fin.f.name')} value={v.name} onChange={set('name')} placeholder={t(`fin.kind.${v.kind}`)} />
       <div className="space-y-1">
         <label htmlFor="fin-kind" className={label}>
           {t('fin.f.kind')}
@@ -161,9 +179,8 @@ export function FinancingForm({ projectId, currency, item }: { projectId: string
           </optgroup>
         </select>
       </div>
-      <Input name="name" type="text" text={t('fin.f.name')} value={v.name} onChange={set('name')} placeholder={t(`fin.kind.${v.kind}`)} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input name="amount" text={t(`fin.f.amount.${v.kind}`)} value={v.amount} onChange={set('amount')} suffix={currency} />
+        <Input name="amount" type="amount" text={t(`fin.f.amount.${v.kind}`)} value={v.amount} onChange={set('amount')} suffix={currency} />
         <Input name="date" type="date" text={t('fin.f.date')} value={v.date} onChange={set('date')} />
         {fields.rate && <Input name="rate" text={t('fin.f.rate')} value={v.rate} onChange={set('rate')} suffix="%" />}
         {fields.months && (
@@ -175,7 +192,7 @@ export function FinancingForm({ projectId, currency, item }: { projectId: string
             hint={v.kind === 'EQUIPMENT' ? t('fin.f.monthsHint') : undefined}
           />
         )}
-        {fields.upfront && <Input name="upfront" text={t(`fin.f.upfront.${v.kind}` as DictKey)} value={v.upfront} onChange={set('upfront')} suffix={currency} />}
+        {fields.upfront && <Input name="upfront" type="amount" text={t(`fin.f.upfront.${v.kind}` as DictKey)} value={v.upfront} onChange={set('upfront')} suffix={currency} />}
         {fields.grace && <Input name="graceMonths" text={t('fin.f.grace')} value={v.grace} onChange={set('grace')} hint={t('fin.f.graceHint')} />}
         {fields.share && <Input name="share" text={t('fin.f.share')} value={v.share} onChange={set('share')} suffix="%" />}
       </div>

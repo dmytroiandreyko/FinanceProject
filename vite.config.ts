@@ -20,6 +20,13 @@ export default defineConfig({
   server: { port: 3000, strictPort: false },
   preview: { port: 3000, strictPort: false },
   environments: {
+    ssr: {
+      // pre-bundle Radix-based client libraries together with React for SSR; loaded as
+      // externals they would pull a second React copy and break hooks ("reading 'useMemo'")
+      optimizeDeps: {
+        include: ['@radix-ui/react-popover', '@radix-ui/react-select', 'react-day-picker', 'react-day-picker/locale', 'lucide-react'],
+      },
+    },
     rsc: {
       resolve: {
         // keep server libraries with native/CommonJS dependencies external

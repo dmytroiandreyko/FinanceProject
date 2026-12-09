@@ -92,7 +92,7 @@ export function OperationForm({
         {custom && (
           <Field key={`new-${type}`} name="newCategory" label={t('ops.customCategoryName')} placeholder={t('ops.customCategoryPh')} required />
         )}
-        <Field name="amount" label={t('ops.amount')} type="number" step="0.01" defaultValue={operation?.amount} placeholder="0.00" required />
+        <Field name="amount" label={t('ops.amount')} type="amount" defaultValue={operation?.amount} placeholder="0" required />
         <Field
           name="currency"
           label={t('ops.currency')}

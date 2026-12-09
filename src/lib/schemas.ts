@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeAmount } from './amount.ts'
 
 /**
  * All browser data is untrusted and goes through these schemas on the server.
@@ -56,17 +57,26 @@ export const projectSchema = z.object({
   discountRate: z.coerce.number({ message: 'v.number' }).min(0, 'v.rateNegative').max(200, 'v.rateTooBig'),
   periodicity: periodicitySchema.optional(),
   startDate: isoDate,
+  taxRegime: z.enum(['NONE', 'FOP1', 'FOP2', 'FOP3', 'FOP3_VAT', 'FOP_GENERAL', 'COMPANY']).optional(),
 })
+
+/** Money fields arrive grouped with spaces ("1 000 000,50") from AmountInput */
+const moneyText = (v: unknown) => (typeof v === 'string' ? normalizeAmount(v) : v)
+
+const money = z.preprocess(
+  moneyText,
+  z.coerce
+    .number({ message: 'v.amountRequired' })
+    .positive('v.amountPositive')
+    .max(1e13, 'v.amountTooBig')
+    .transform((n) => Math.round(n * 100) / 100),
+)
 
 export const operationSchema = z.object({
   projectId: id,
   type: operationTypeSchema,
   categoryId: id,
-  amount: z.coerce
-    .number({ message: 'v.amountRequired' })
-    .positive('v.amountPositive')
-    .max(1e13, 'v.amountTooBig')
-    .transform((n) => Math.round(n * 100) / 100),
+  amount: money,
   currency: currencySchema,
   date: isoDate,
   description: trimmed(500).default(''),
@@ -78,7 +88,7 @@ export const operationSchema = z.object({
 })
 
 const optNum = (min: number, max: number) =>
-  z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number({ message: 'v.number' }).min(min, 'v.range').max(max, 'v.range').optional())
+  z.preprocess((v) => (v === '' || v === undefined ? undefined : moneyText(v)), z.coerce.number({ message: 'v.number' }).min(min, 'v.range').max(max, 'v.range').optional())
 
 /** Financing tab entry; required fields depend on the type */
 export const financingSchema = z
@@ -88,11 +98,7 @@ export const financingSchema = z
     kind: z.enum(['OWN_FUNDS', 'LOAN', 'GRANT', 'INVESTOR', 'LEASING', 'OTHER_SOURCE', 'EQUIPMENT', 'RENT', 'OTHER']),
     /** empty name: the type name is used */
     name: trimmed(100).default(''),
-    amount: z.coerce
-      .number({ message: 'v.amountRequired' })
-      .positive('v.amountPositive')
-      .max(1e13, 'v.amountTooBig')
-      .transform((n) => Math.round(n * 100) / 100),
+    amount: money,
     date: isoDate,
     rate: optNum(0, 200),
     months: optNum(1, 360).transform((v) => (v === undefined ? undefined : Math.round(v))),
@@ -114,6 +120,27 @@ export const financingSchema = z
       ctx.addIssue({ code: 'custom', path: ['upfront'], message: 'v.advanceTooBig' })
     }
   })
+
+/** Tax settings of a project (Taxes tab) */
+export const taxSettingsSchema = z.object({
+  projectId: id,
+  taxRegime: z.enum(['NONE', 'FOP1', 'FOP2', 'FOP3', 'FOP3_VAT', 'FOP_GENERAL', 'COMPANY']),
+  // an unchecked checkbox is simply absent from the form data
+  payrollInOps: z.preprocess((v) => v === 'on' || v === 'true', z.boolean()),
+})
+
+/** Hired staff: a group of people in one role with the same gross salary */
+export const employeeSchema = z
+  .object({
+    projectId: id,
+    employeeId: z.preprocess((v) => (v === '' ? undefined : v), id.optional()),
+    role: trimmed(80).min(1, 'v.required'),
+    count: z.coerce.number({ message: 'v.number' }).int('v.number').min(1, 'v.range').max(10000, 'v.range'),
+    salary: money,
+    startDate: isoDate,
+    endDate: z.preprocess((v) => (v === '' ? undefined : v), isoDate.optional()),
+  })
+  .refine((d) => !d.endDate || d.endDate >= d.startDate, { path: ['endDate'], message: 'v.dateOrder' })
 
 export const shareSchema = z.object({ projectId: id, email })
 

@@ -8,12 +8,14 @@ import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton,
 import { OperationForm } from '../components/operation-form.tsx'
 import { OpsFilter } from '../components/ops-filter.tsx'
 import { RiskPanel } from '../components/risk.tsx'
+import { DeleteEmployeeButton, EmployeeForm, TaxSettingsForm } from '../components/tax-forms.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
 import type { DictKey } from '../i18n/index.ts'
 import { categoryLabel, sortCategories, visibleCategoriesWhere } from '../lib/category.ts'
 import type { Periodicity } from '../lib/finance.ts'
 import { isSource, itemSchedule, monthlyDepreciation, sourceAmount, upfrontNeed } from '../lib/financing.ts'
 import { periodicitySchema } from '../lib/schemas.ts'
+import { basesFor, netSalary, staffEsv, TAX_KINDS, TAX_REGIMES, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
 import { aiEnabled } from '../server/ai.ts'
 import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics.ts'
@@ -224,7 +226,15 @@ export async function SharedPage({ user }: { user: SessionUser }) {
 
 // ---------------------------------------------------------------- project form
 
-function ProjectFields({ p, suggestedRate }: { p?: ProjectAnalytics['project']; suggestedRate: { value: number; source: string } }) {
+function ProjectFields({
+  p,
+  regime = 'NONE',
+  suggestedRate,
+}: {
+  p?: ProjectAnalytics['project']
+  regime?: TaxRegime
+  suggestedRate: { value: number; source: string }
+}) {
   const f = fmt()
   const { t } = f
   return (
@@ -251,6 +261,15 @@ function ProjectFields({ p, suggestedRate }: { p?: ProjectAnalytics['project']; 
         hint={t(suggestedRate.source === 'nbu' ? 'pform.rateNbu' : 'pform.rateDefault', { rate: f.num(suggestedRate.value) })}
         required
       />
+      <div className="sm:col-span-2">
+        <Field
+          name="taxRegime"
+          label={t('tax.regime')}
+          defaultValue={regime}
+          options={TAX_REGIMES.map((r) => ({ value: r, label: t(`tax.regime.${r}` as DictKey) }))}
+          hint={t('pform.taxHint')}
+        />
+      </div>
     </div>
   )
 }
@@ -286,7 +305,7 @@ export async function ProjectEditPage({ id }: { id: string }) {
       />
       <Card>
         <ActionForm action={updateProjectAction} submitLabel={t('common.save')} hidden={{ projectId: id }}>
-          <ProjectFields p={a.project} suggestedRate={rate} />
+          <ProjectFields p={a.project} regime={a.taxes.regime} suggestedRate={rate} />
         </ActionForm>
       </Card>
       <Card title={t('pform.danger')}>
@@ -311,6 +330,7 @@ const TABS = [
   ['overview', 'tab.simple'],
   ['funding', 'tab.funding'],
   ['operations', 'tab.operations'],
+  ['taxes', 'tab.taxes'],
   ['analytics', 'tab.overview'],
   ['risk', 'tab.risk'],
   ['access', 'tab.access'],
@@ -400,6 +420,7 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
           filter={{ type: url.searchParams.get('type') ?? '', month: url.searchParams.get('month') ?? '', cat: url.searchParams.get('cat') ?? '' }}
         />
       )}
+      {tab === 'taxes' && <Taxes a={a} isOwner={isOwner} editId={url.searchParams.get('editEmp')} />}
       {tab === 'access' && isOwner && <Access projectId={id} />}
     </>
   )
@@ -1215,6 +1236,159 @@ async function Funding({
           </Card>
         </div>
       )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- taxes
+
+function Taxes({ a, isOwner, editId }: { a: ProjectAnalytics; isOwner: boolean; editId: string | null }) {
+  const f = fmt()
+  const { t } = f
+  const p = a.project
+  const c = p.currency
+  const base = `/projects/${p.id}?tab=taxes`
+  const { regime, payrollInOps, employees, lines } = a.taxes
+  const editing = editId ? employees.find((e) => e.id === editId) : undefined
+
+  const isTax = (k: TaxKind) => k !== 'SALARY'
+  const totalTax = lines.filter((l) => isTax(l.kind)).reduce((s, l) => s + l.amount, 0)
+  const totalSalary = lines.filter((l) => l.kind === 'SALARY').reduce((s, l) => s + l.amount, 0)
+  const months = new Set(lines.map((l) => l.month)).size
+  const burden = a.summary.totalIncome > 0 ? (totalTax / a.summary.totalIncome) * 100 : null
+
+  // per-year breakdown, only the kinds that occur
+  const years = [...new Set(lines.map((l) => l.month.slice(0, 4)))].sort()
+  const kinds = TAX_KINDS.filter((k) => lines.some((l) => l.kind === k))
+  const cell = (y: string, k: TaxKind) => lines.filter((l) => l.kind === k && l.month.startsWith(y)).reduce((s, l) => s + l.amount, 0)
+  const year = new Date().getFullYear()
+  const bases = basesFor(year)
+
+  return (
+    <div className="space-y-6">
+      <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('tax.intro')}</p>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Stat label={t('tax.total')} value={f.money(totalTax, c)} hint={t('tax.totalHint')} />
+        <Stat label={t('tax.perMonth')} value={months ? f.money(totalTax / months, c) : '—'} hint={t('tax.perMonthHint')} />
+        <Stat label={t('tax.burden')} value={f.pct(burden)} hint={t('tax.burdenHint')} tone="info" />
+        <Stat label={t('tax.payroll')} value={payrollInOps ? t('tax.payrollOps') : f.money(totalSalary, c)} hint={t('tax.payrollHint')} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {isOwner && (
+          <div className="min-w-0 space-y-6 lg:order-2">
+            <Card title={t('tax.settings')}>
+              <TaxSettingsForm projectId={p.id} regime={regime} payrollInOps={payrollInOps} />
+            </Card>
+            <Card
+              title={editing ? t('tax.emp.edit') : t('tax.emp.new')}
+              actions={
+                editing && (
+                  <a href={base} className="link text-xs">
+                    {t('common.cancel')}
+                  </a>
+                )
+              }
+            >
+              <EmployeeForm key={editing?.id ?? 'new'} projectId={p.id} employee={editing} />
+            </Card>
+          </div>
+        )}
+
+        <div className={`min-w-0 space-y-6 ${isOwner ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+          <Card title={t('tax.regime.title', { regime: t(`tax.regime.${regime}` as DictKey) })}>
+            <p className={`text-sm leading-relaxed ${muted}`}>{t(`tax.regime.${regime}.how` as DictKey)}</p>
+            {regime === 'FOP1' && employees.length > 0 && <p className="mt-2 text-sm text-peach-700 dark:text-peach-300">{t('tax.fop1Staff')}</p>}
+          </Card>
+
+          <Card title={t('tax.emp.title')}>
+            {employees.length === 0 ? (
+              <p className={`text-sm ${muted}`}>{t('tax.emp.empty')}</p>
+            ) : (
+              <ul className="-my-3 divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                {employees.map((e) => {
+                  const esv = staffEsv(e.salary, year)
+                  return (
+                    <li
+                      key={e.id}
+                      className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 ${e.id === editId ? '-mx-5 bg-indigo-50 px-5 dark:bg-indigo-500/15' : ''}`}
+                    >
+                      <div className="min-w-0">
+                        <div className={`font-medium ${heading}`}>
+                          {e.role}
+                          {e.count > 1 && <span className={`font-normal ${muted}`}> × {e.count}</span>}
+                        </div>
+                        <div className={`text-xs ${muted}`}>
+                          {f.date(e.startDate)} — {e.endDate ? f.date(e.endDate) : t('tax.emp.open')}
+                        </div>
+                        <div className={`mt-0.5 text-xs ${muted}`}>
+                          {t('tax.emp.fact', { net: f.money(netSalary(e.salary), c), esv: f.money(esv, c), cost: f.money(e.salary + esv, c) })}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="mr-2 font-medium tabular-nums">{f.money(e.salary * e.count, c)}</span>
+                        {isOwner && (
+                          <>
+                            <a href={`${base}&editEmp=${e.id}`} className="btn-secondary px-2 py-1 text-xs">
+                              {t('common.edit')}
+                            </a>
+                            <DeleteEmployeeButton projectId={p.id} employeeId={e.id} />
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card title={t('tax.byYear')}>
+            {lines.length === 0 ? (
+              <p className={`text-sm ${muted}`}>{t(regime === 'NONE' ? 'tax.noRegime' : 'tax.noData')}</p>
+            ) : (
+              <div className="-mx-5 -my-5 overflow-x-auto">
+                <table className="table tabular-nums">
+                  <thead>
+                    <tr>
+                      <th>{t('tax.col.kind')}</th>
+                      {years.map((y) => (
+                        <th key={y} className="text-right">
+                          {y}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {kinds.map((k) => (
+                      <tr key={k}>
+                        <td className={k === 'SALARY' ? muted : ''}>{t(`tax.kind.${k}` as DictKey)}</td>
+                        {years.map((y) => (
+                          <td key={y} className={`text-right ${k === 'SALARY' ? muted : ''}`}>
+                            {f.num(cell(y, k))}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                    <tr className="font-semibold">
+                      <td>{t('tax.col.totalTax')}</td>
+                      {years.map((y) => (
+                        <td key={y} className="text-right">
+                          {f.num(kinds.filter(isTax).reduce((s, k) => s + cell(y, k), 0))}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <p className={`text-xs leading-relaxed ${muted}`}>
+            {t('tax.note', { year, minWage: f.money(bases.minWage, 'UAH'), subsistence: f.money(bases.subsistence, 'UAH') })}
+          </p>
+        </div>
+      </div>
     </div>
   )
 }

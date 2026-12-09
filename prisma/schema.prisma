@@ -51,6 +51,17 @@ enum LoanMethod {
   BULLET
 }
 
+/// How the business pays taxes; taxes are computed from the project's monthly income
+enum TaxRegime {
+  NONE
+  FOP1
+  FOP2
+  FOP3
+  FOP3_VAT
+  FOP_GENERAL
+  COMPANY
+}
+
 enum Currency {
   UAH
   USD
@@ -131,11 +142,15 @@ model Project {
   discountRate Decimal         @db.Decimal(7, 3)
   periodicity  Periodicity     @default(MONTH)
   startDate    DateTime        @db.Date
+  taxRegime    TaxRegime       @default(NONE)
+  // salaries are already entered as operations: compute only the payroll taxes on top
+  payrollInOps Boolean         @default(false)
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   owner        User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   operations   Operation[]
   financing    FinancingItem[]
+  employees    Employee[]
   access       ProjectAccess[]
   invites      ProjectInvite[]
 
@@ -195,6 +210,22 @@ model FinancingItem {
   createdAt   DateTime      @default(now())
   project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   operations  Operation[]
+
+  @@index([projectId])
+}
+
+/// Hired staff of the project: the gross salary drives payroll expenses and taxes
+model Employee {
+  id        String    @id @default(cuid())
+  projectId String
+  role      String
+  count     Int       @default(1)
+  // gross monthly salary per person, in the project currency
+  salary    Decimal   @db.Decimal(18, 2)
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  createdAt DateTime  @default(now())
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
 }
