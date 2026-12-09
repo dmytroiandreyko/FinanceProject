@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { renameCategoryAction, setUserRoleAction } from '../actions/admin.ts'
 import { useI18n } from './i18n.tsx'
 
@@ -70,4 +70,14 @@ export function CategoryName({ id, name, nameEn }: { id: string; name: string; n
       {error && <span className="w-full text-xs text-red-600 dark:text-red-400">{error}</span>}
     </form>
   )
+}
+
+/** Прокручує горизонтальну смугу вкладок так, щоб активна вкладка була видимою (на вузьких екранах) */
+export function ScrollActiveTab({ navLabel }: { navLabel: string }) {
+  useEffect(() => {
+    const nav = document.querySelector(`nav[aria-label="${CSS.escape(navLabel)}"]`)
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (nav && active && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2
+  }, [navLabel])
+  return null
 }

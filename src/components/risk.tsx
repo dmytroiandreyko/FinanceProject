@@ -67,7 +67,7 @@ function NumInput({
 
 function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-slate-300 p-0.5 dark:border-slate-700">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-slate-300 bg-surface p-0.5 dark:border-slate-700 dark:bg-slate-900">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -75,9 +75,9 @@ function Segmented<T extends string | number>({ value, options, onChange, label 
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`rounded-sm px-3 py-1 text-sm font-medium transition ${
+          className={`rounded-full px-3 py-1 text-sm font-medium transition ${
             o.value === value
-              ? 'bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900'
+              ? 'bg-indigo-600 text-white dark:bg-indigo-400 dark:text-slate-950'
               : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
         >
@@ -252,6 +252,7 @@ export function RiskPanel({
           <Stat
             label={t('risk.scen.std')}
             value={scen.stdDev === null ? '—' : f.money(scen.stdDev, currency)}
+            tone="info"
             hint={t('risk.scen.std.hint')}
             info={t('risk.scen.std.info')}
           />
@@ -388,6 +389,7 @@ export function RiskPanel({
           <Stat
             label={t('risk.mc.interval')}
             value={`${f.num(mc.p5, 0)} … ${f.num(mc.p95, 0)}`}
+            tone="info"
             hint={t('risk.mc.interval.hint', { median: f.money(mc.p50, currency) })}
             info={t('risk.mc.interval.info')}
           />

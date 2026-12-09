@@ -27,8 +27,8 @@ import { useI18n } from './i18n.tsx'
  * Колір закріплений за сутністю, а не за порядком появи.
  */
 const PALETTE = {
-  light: { income: '#2b6cb0', expense: '#d9622b', investment: '#14967a', grid: '#e2ded4', axis: '#7a756a', zero: '#a29c8f', cursor: '#efece5' },
-  dark: { income: '#4189d2', expense: '#db6c35', investment: '#1aa586', grid: '#2e2c28', axis: '#a29c8f', zero: '#5c5850', cursor: '#2e2c28' },
+  light: { income: '#2a9d8f', expense: '#e76f51', investment: '#7b61e0', grid: '#e1e6e8', axis: '#6c7b81', zero: '#9aa7ac', cursor: '#eef1f2' },
+  dark: { income: '#3cc2b0', expense: '#f08a68', investment: '#9c86f5', grid: '#222c2f', axis: '#9aa7ac', zero: '#536066', cursor: '#222c2f' },
 }
 
 function subscribeTheme(cb: () => void) {
@@ -157,7 +157,7 @@ export function SimpleChart({
   const { t } = useI18n()
   const { compact } = useNumberFormats()
   const tick = { fill: C.axis, fontSize: 12 }
-  const ink = C === PALETTE.dark ? '#e8e4da' : '#201f1c'
+  const ink = C === PALETTE.dark ? '#e1e6e8' : '#182123'
   const today = todayIndex !== null && todayIndex < rows.length - 1 ? rows[todayIndex]?.label : undefined
   return (
     <ResponsiveContainer width="100%" height={320}>
@@ -187,7 +187,7 @@ export function PaybackChart({ periods, currency, todayIndex }: { periods: Perio
   const { t } = useI18n()
   const { compact } = useNumberFormats()
   const tick = { fill: C.axis, fontSize: 12 }
-  const dot = { r: 4, strokeWidth: 2, stroke: C === PALETTE.dark ? '#201f1c' : '#f7f5f0' }
+  const dot = { r: 4, strokeWidth: 2, stroke: C === PALETTE.dark ? '#182123' : '#ffffff' }
   return (
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={periods} margin={{ top: 20, right: 8, left: 8, bottom: 0 }}>

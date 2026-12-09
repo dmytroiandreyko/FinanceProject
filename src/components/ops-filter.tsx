@@ -31,7 +31,7 @@ export function OpsFilter({
     const s = q.toString()
     navigate(s ? `${base}&${s}` : base)
   }
-  const select = 'input w-auto py-1.5 text-sm'
+  const select = 'input w-auto py-1.5 text-sm [field-sizing:content]'
   const active = type || month || cat
   return (
     <div className="flex flex-wrap items-center gap-2">

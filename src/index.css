@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/ibm-plex-sans';
-@import '@fontsource-variable/source-serif-4';
 
 @source '../src';
 
@@ -20,60 +19,71 @@
 }
 
 /*
- * Візуальна мова: «фінансовий звіт на папері».
- * Теплі нейтральні тони замість холодного сірого, один акцент — темно-зелений,
- * тонкі лінії замість тіней, невеликі радіуси, засічковий шрифт для заголовків і цифр.
+ * Візуальна мова: спокійний мінімалізм з м'якими пастельними акцентами.
+ * Холодні сіро-бірюзові нейтральні тони, білі картки, багато повітря,
+ * помітні заокруглення. Колір несе зміст: бірюза — добре / основна дія,
+ * персик — ризик, лаванда — нейтральна інформація.
  *
  * Шкали slate / indigo / emerald перевизначено глобально, тож усі компоненти
- * автоматично отримують нову палітру: slate — теплі нейтральні, indigo та
- * emerald — фірмовий зелений.
+ * автоматично отримують нову палітру: slate — сіро-бірюзові нейтральні,
+ * indigo та emerald — фірмова бірюза.
  */
 @theme {
   --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
-  --font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
 
-  /* поверхні світлої теми: папір, а не чисто білий */
-  --color-page: #ebe8e1;
-  --color-surface: #f7f5f0;
-  --color-surface-muted: #efece5;
+  --color-page: #f3f6f6;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f5f7f7;
 
-  --color-slate-50: #f7f5f0;
-  --color-slate-100: #efece5;
-  --color-slate-200: #e2ded4;
-  --color-slate-300: #cfc9bc;
-  --color-slate-400: #a29c8f;
-  --color-slate-500: #7a756a;
-  --color-slate-600: #5c5850;
-  --color-slate-700: #45423b;
-  --color-slate-800: #2e2c28;
-  --color-slate-900: #201f1c;
-  --color-slate-950: #161513;
+  --color-slate-50: #f5f7f7;
+  --color-slate-100: #eef1f2;
+  --color-slate-200: #e1e6e8;
+  --color-slate-300: #cdd5d8;
+  --color-slate-400: #9aa7ac;
+  --color-slate-500: #6c7b81;
+  --color-slate-600: #536066;
+  --color-slate-700: #3b484d;
+  --color-slate-800: #222c2f;
+  --color-slate-900: #182123;
+  --color-slate-950: #111719;
 
-  --color-indigo-50: #ecf5ef;
-  --color-indigo-100: #d3e8da;
-  --color-indigo-200: #a9d2b8;
-  --color-indigo-300: #7cb894;
-  --color-indigo-400: #4f9c73;
-  --color-indigo-500: #2f8058;
-  --color-indigo-600: #216a48;
-  --color-indigo-700: #1a573b;
-  --color-indigo-800: #154631;
-  --color-indigo-900: #113828;
-  --color-indigo-950: #092018;
+  --color-indigo-50: #e6f5f2;
+  --color-indigo-100: #cdece6;
+  --color-indigo-200: #a3dbd1;
+  --color-indigo-300: #74c9bc;
+  --color-indigo-400: #3cc2b0;
+  --color-indigo-500: #2a9d8f;
+  --color-indigo-600: #218478;
+  --color-indigo-700: #1b6b62;
+  --color-indigo-800: #14564f;
+  --color-indigo-900: #10433d;
+  --color-indigo-950: #0a2925;
 
-  --color-emerald-50: #ecf5ef;
-  --color-emerald-100: #d3e8da;
-  --color-emerald-300: #7cb894;
-  --color-emerald-400: #5fae84;
-  --color-emerald-500: #2f8058;
-  --color-emerald-700: #1a6a45;
-  --color-emerald-800: #154631;
+  --color-emerald-50: #e6f5f2;
+  --color-emerald-100: #cdece6;
+  --color-emerald-300: #74c9bc;
+  --color-emerald-400: #3cc2b0;
+  --color-emerald-500: #2a9d8f;
+  --color-emerald-700: #1b6b62;
+  --color-emerald-800: #14564f;
 
-  --radius-sm: 3px;
-  --radius-md: 5px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-2xl: 10px;
+  /* пастельні тони карток показників */
+  --color-peach-50: #fdefe8;
+  --color-peach-100: #fbe0d3;
+  --color-peach-500: #e76f51;
+  --color-peach-700: #a84a26;
+  --color-peach-300: #f5b89d;
+  --color-lilac-50: #f0ecfd;
+  --color-lilac-100: #e2dafa;
+  --color-lilac-500: #7b61e0;
+  --color-lilac-700: #4a35a8;
+  --color-lilac-300: #c9bcff;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
 }
 
 /* нативні елементи (календар, select, скролбари) у відповідній схемі */
@@ -89,9 +99,7 @@
 @layer base {
   h1,
   .font-display {
-    font-family: var(--font-serif);
-    font-optical-sizing: auto;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
   }
   /* цифри однакової ширини й висоти — колонки в таблицях рівні */
   .tabular-nums {
@@ -107,18 +115,25 @@
   .input {
     @apply block w-full rounded-md border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/20 dark:disabled:bg-slate-800;
   }
-  /* основна дія — «чорнилом», без градієнтів і тіней */
+  /* основна дія — бірюзова «пігулка» */
+  /* власна стрілка списку замість системної: ближче до тексту й однакова в усіх браузерах */
+  select.input {
+    @apply appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%236c7b81'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-size: 1rem;
+  }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-slate-50 transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:bg-indigo-400 dark:text-slate-950 dark:hover:bg-indigo-300;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-transparent px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:border-slate-400 hover:bg-slate-900/5 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:border-slate-500 dark:hover:bg-white/5;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 bg-surface px-3.5 py-1.5 text-sm font-medium text-slate-800 transition hover:border-slate-400 hover:bg-slate-900/5 disabled:opacity-60 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:border-slate-500 dark:hover:bg-white/5;
   }
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-md bg-red-700 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-red-800 disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-red-700 px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-red-800 disabled:opacity-60;
   }
   .card {
-    @apply rounded-lg border border-slate-300/80 bg-surface dark:border-slate-800 dark:bg-slate-900;
+    @apply rounded-lg border border-slate-200 bg-surface dark:border-slate-800 dark:bg-slate-900;
   }
   .table {
     @apply w-full text-left text-sm;

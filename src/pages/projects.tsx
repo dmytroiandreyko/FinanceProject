@@ -1,5 +1,7 @@
 import { createProjectAction, deleteProjectAction, updateProjectAction } from '../actions/projects.ts'
 import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../actions/sharing.ts'
+import { AiAssistant } from '../components/ai-assistant.tsx'
+import { ScrollActiveTab } from '../components/client-controls.tsx'
 import { CashFlowChart, CategoryChart, PaybackChart, SimpleChart } from '../components/charts.tsx'
 import { FinancingForm } from '../components/financing-form.tsx'
 import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
@@ -13,6 +15,7 @@ import type { Periodicity } from '../lib/finance.ts'
 import { isSource, itemSchedule, monthlyDepreciation, sourceAmount, upfrontNeed } from '../lib/financing.ts'
 import { periodicitySchema } from '../lib/schemas.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
+import { aiEnabled } from '../server/ai.ts'
 import { loadProjectAnalytics, type ProjectAnalytics } from '../server/analytics.ts'
 import type { SessionUser } from '../server/context.ts'
 import { db } from '../server/db.ts'
@@ -116,19 +119,19 @@ export async function DashboardPage({ user }: { user: SessionUser }) {
           </a>
         }
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t('dash.projects')} value={String(items.length)} />
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Stat label={t('dash.projects')} value={String(items.length)} tone="info" />
         <Stat
           label={t('dash.positive')}
           value={withInvest.length ? t('dash.positiveOf', { n: positive, total: withInvest.length }) : '—'}
           tone={positive > 0 ? 'good' : 'neutral'}
           hint={t('dash.positiveHint')}
         />
-        <Stat label={t('dash.operations')} value={String(totalOps)} />
+        <Stat label={t('dash.operations')} value={String(totalOps)} tone="info" />
         <div className="card p-4">
           <div className={`text-sm ${muted}`}>{t('dash.rates')}</div>
           {rates ? (
-            <ul className="mt-1 grid grid-cols-2 gap-x-3 text-sm tabular-nums">
+            <ul className="mt-1 grid gap-x-3 text-sm tabular-nums sm:grid-cols-2">
               {rates.map((r) => (
                 <li key={r.cc}>
                   <span className={muted}>{r.cc}</span> {f.num(r.rate, 4)}
@@ -369,7 +372,7 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
             aria-current={tab === k ? 'page' : undefined}
             className={`shrink-0 border-b-2 py-2.5 text-sm ${
               tab === k
-                ? 'border-slate-900 font-medium text-slate-900 dark:border-slate-100 dark:text-slate-50'
+                ? 'border-indigo-600 font-medium text-slate-900 dark:border-indigo-400 dark:text-slate-50'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
@@ -377,9 +380,11 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
           </a>
         ))}
       </nav>
+      <ScrollActiveTab navLabel={t('project.tabs')} />
       {(tab === 'analytics' || tab === 'risk') && <PeriodSwitch projectId={id} tab={tab} current={p.periodicity} />}
       </div>
 
+      <AiAssistant projectId={id} projectName={p.name} enabled={aiEnabled()} />
       {tab === 'overview' && <Simple a={a} />}
       {tab === 'analytics' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
@@ -566,7 +571,7 @@ function Overview({ a }: { a: ProjectAnalytics }) {
       {noInvest && <NoInvestmentNotice projectId={a.project.id} />}
       <IncomeGapNotice a={a} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t('stat.income')} value={f.money(s.totalIncome, c)} info={t('stat.income.info')} />
+        <Stat label={t('stat.income')} value={f.money(s.totalIncome, c)} tone="info" info={t('stat.income.info')} />
         <Stat label={t('stat.expense')} value={f.money(s.totalExpense, c)} info={t('stat.expense.info')} />
         <Stat
           label={t('stat.profit')}
@@ -711,15 +716,15 @@ function PeriodSwitch({ projectId, tab, current }: { projectId: string; tab: str
       <span className={muted} title={t('period.info')}>
         {t('period.label')}
       </span>
-      <div className="inline-flex rounded-md border border-slate-300 p-0.5 dark:border-slate-700" role="group" aria-label={t('period.label')}>
+      <div className="inline-flex rounded-full border border-slate-300 bg-surface p-0.5 dark:border-slate-700 dark:bg-slate-900" role="group" aria-label={t('period.label')}>
         {(['MONTH', 'QUARTER', 'YEAR'] as const).map((v) => (
           <a
             key={v}
             href={`/projects/${projectId}?tab=${tab}&period=${v}`}
             aria-current={v === current ? 'true' : undefined}
-            className={`rounded px-2.5 py-1 text-xs ${
+            className={`rounded-full px-3 py-1 text-xs ${
               v === current
-                ? 'bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900'
+                ? 'bg-indigo-600 font-medium text-white dark:bg-indigo-400 dark:text-slate-950'
                 : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
@@ -886,7 +891,7 @@ async function Operations({
                   <thead>
                     <tr>
                       <th>{t('col.date')}</th>
-                      <th>{t('col.type')}</th>
+                      <th className="hidden sm:table-cell">{t('col.type')}</th>
                       <th>{t('col.category')}</th>
                       <th className="text-right">{t('col.amount')}</th>
                       {foreign && <th className="text-right">{t('col.amountBase')}</th>}
@@ -897,11 +902,14 @@ async function Operations({
                     {rows.map((o) => (
                       <tr key={o.id} className={o.id === editId ? 'bg-indigo-50 dark:bg-indigo-500/15' : undefined}>
                         <td className="whitespace-nowrap">{f.date(o.date)}</td>
-                        <td>
+                        <td className="hidden sm:table-cell">
                           <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
                         </td>
-                        <td>
+                        <td className="min-w-32">
                           <div>{o.category}</div>
+                          <div className="mt-1 sm:hidden">
+                            <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
+                          </div>
                           {o.description && !o.item && <div className={`text-xs ${muted}`}>{o.description}</div>}
                           {o.item && (
                             <a href={`/projects/${p.id}?tab=funding&item=${o.item.id}`} className={`text-xs underline decoration-dotted underline-offset-2 ${muted}`}>
@@ -929,7 +937,7 @@ async function Operations({
                               <div className="inline-flex items-center gap-1.5">
                                 <a href={`${base}&edit=${o.id}`} className="btn-secondary px-2 py-1 text-xs">
                                   <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path d="M13.59 3.59a2 2 0 0 1 2.82 2.82l-8.5 8.5a2 2 0 0 1-.9.52l-3 .82a.5.5 0 0 1-.62-.61l.82-3a2 2 0 0 1 .52-.9l8.86-8.15Z" /></svg>
-                                  {t('common.edit')}
+                                  <span className="sr-only sm:not-sr-only">{t('common.edit')}</span>
                                 </a>
                                 <DeleteOperationButton projectId={p.id} operationId={o.id} />
                                 {o.seriesId && (seriesSize.get(o.seriesId) ?? 0) > 1 && (
