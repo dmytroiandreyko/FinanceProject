@@ -1,3 +1,13 @@
+import {
+  ArrowLeftRight,
+  ChartColumn,
+  Landmark,
+  LayoutDashboard,
+  Receipt,
+  ShieldAlert,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import { createProjectAction, deleteProjectAction, updateProjectAction } from '../actions/projects.ts'
 import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../actions/sharing.ts'
 import { AiAssistant } from '../components/ai-assistant.tsx'
@@ -364,6 +374,16 @@ const TABS = [
   ['access', 'tab.access'],
 ] as const
 
+const TAB_ICONS: Record<(typeof TABS)[number][0], LucideIcon> = {
+  overview: LayoutDashboard,
+  operations: ArrowLeftRight,
+  funding: Landmark,
+  taxes: Receipt,
+  analytics: ChartColumn,
+  risk: ShieldAlert,
+  access: Users,
+}
+
 export async function ProjectPage({ id, url }: { id: string; url: URL }) {
   const f = fmt()
   const { t } = f
@@ -412,22 +432,29 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       />
       {p.description && <p className="-mt-3 mb-6 max-w-3xl text-sm text-slate-600 dark:text-slate-400">{p.description}</p>}
 
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-slate-300 dark:border-slate-800">
-      <nav className="flex max-w-full gap-6 overflow-x-auto whitespace-nowrap [scrollbar-width:none]" aria-label={t('project.tabs')}>
-        {visibleTabs.map(([k, key]) => (
-          <a
-            key={k}
-            href={`/projects/${id}?tab=${k}${period.success ? `&period=${period.data}` : ''}`}
-            aria-current={tab === k ? 'page' : undefined}
-            className={`shrink-0 border-b-2 py-2.5 text-sm ${
-              tab === k
-                ? 'border-indigo-600 font-medium text-slate-900 dark:border-indigo-400 dark:text-slate-50'
-                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-            }`}
-          >
-            {t(key)}
-          </a>
-        ))}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <nav
+        className="flex max-w-full gap-1 overflow-x-auto whitespace-nowrap rounded-2xl border border-slate-300 bg-surface p-1 [scrollbar-width:none] dark:border-slate-800 dark:bg-slate-900"
+        aria-label={t('project.tabs')}
+      >
+        {visibleTabs.map(([k, key]) => {
+          const Icon = TAB_ICONS[k]
+          return (
+            <a
+              key={k}
+              href={`/projects/${id}?tab=${k}${period.success ? `&period=${period.data}` : ''}`}
+              aria-current={tab === k ? 'page' : undefined}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition-colors ${
+                tab === k
+                  ? 'bg-indigo-600 font-medium text-white shadow-sm dark:bg-indigo-400 dark:text-slate-950'
+                  : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+              }`}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              {t(key)}
+            </a>
+          )
+        })}
       </nav>
       <ScrollActiveTab navLabel={t('project.tabs')} />
       {(tab === 'analytics' || tab === 'risk') && (
