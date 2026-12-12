@@ -3,7 +3,7 @@ import type { ResolvedRoute } from '../routes.tsx'
 import { AccessError } from '../server/auth.ts'
 import type { SessionUser } from '../server/context.ts'
 import { t } from '../server/i18n.ts'
-import { AdminAuditPage, AdminCategoriesPage, AdminUsersPage } from './admin.tsx'
+import { AdminAuditPage, AdminCategoriesPage, AdminOverviewPage, AdminUsersPage } from './admin.tsx'
 import { ForgotPage, HomePage, LoginPage, RegisterPage, ResetPage, VerifyPage } from './auth.tsx'
 import { DashboardPage, ProjectEditPage, ProjectNewPage, ProjectPage, ProjectsPage, SharedPage } from './projects.tsx'
 
@@ -61,6 +61,8 @@ export async function renderPage(route: ResolvedRoute, url: URL, user: SessionUs
         return { title: t('nav.projects'), node: await ProjectPage({ id: param, url }) }
       case 'shared':
         return { title: t('nav.shared'), node: await SharedPage({ user: user! }) }
+      case 'admin-overview':
+        return { title: t('nav.adminOverview'), node: await AdminOverviewPage() }
       case 'admin-users':
         return { title: t('nav.users'), node: await AdminUsersPage({ user: user!, url }) }
       case 'admin-categories':

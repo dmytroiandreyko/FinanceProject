@@ -1,11 +1,13 @@
 import './index.css'
 import { I18nProvider } from './components/i18n.tsx'
 import { BRAND, LOGO_DATA_URI } from './components/logo.ts'
+import { AnnouncementBanner } from './components/announcements.tsx'
 import { UserMenu } from './components/preferences.tsx'
 import { translator, type DictKey, type Locale } from './i18n/index.ts'
 import { renderPage } from './pages/index.tsx'
 import type { ResolvedRoute } from './routes.tsx'
 import type { SessionUser, Theme } from './server/context.ts'
+import { db } from './server/db.ts'
 
 export async function Root({
   url,
@@ -21,7 +23,10 @@ export async function Root({
   theme: Theme
 }) {
   const t = translator(locale)
-  const content = await renderPage(route, url, user)
+  const [content, announcements] = await Promise.all([
+    renderPage(route, url, user),
+    user ? db.announcement.findMany({ where: { active: true }, orderBy: { createdAt: 'desc' }, take: 3, select: { id: true, title: true, text: true, tone: true } }) : [],
+  ])
   return (
     <html lang={locale} data-theme={theme}>
       <head>
@@ -34,6 +39,7 @@ export async function Root({
       <body className="flex min-h-screen flex-col bg-page font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200">
         <I18nProvider locale={locale}>
           <Nav user={user} pathname={url.pathname} locale={locale} theme={theme} />
+          {announcements.length > 0 && <AnnouncementBanner items={announcements} />}
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-8">{content.node}</main>
           <footer className="border-t border-slate-200 dark:border-slate-800">
             <div className="mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-baseline sm:justify-between sm:pr-28 sm:pl-8 pb-24 sm:pb-6 dark:text-slate-400">
@@ -64,6 +70,7 @@ function Nav({ user, pathname, locale, theme }: { user: SessionUser | null; path
         ? [['/shared', 'nav.shared']]
         : user?.role === 'ADMIN'
           ? [
+              ['/admin', 'nav.adminOverview'],
               ['/admin/users', 'nav.users'],
               ['/admin/categories', 'nav.categories'],
               ['/admin/audit', 'nav.audit'],
@@ -79,7 +86,7 @@ function Nav({ user, pathname, locale, theme }: { user: SessionUser | null; path
         {links.length > 0 && (
           <nav className="order-last -mx-1 flex w-full items-center gap-1 overflow-x-auto pb-2 [scrollbar-width:none] sm:order-none sm:mx-0 sm:w-auto sm:flex-1 sm:pb-0">
             {links.map(([href, key]) => {
-              const active = pathname === href || (href !== '/' && pathname.startsWith(href + '/'))
+              const active = pathname === href || (href !== '/' && href !== '/admin' && pathname.startsWith(href + '/'))
               return (
                 <a
                   key={href}

@@ -76,5 +76,5 @@ export async function finishGoogleLogin(request: Request): Promise<Response> {
   }
   await createSession({ id: user.id, email: user.email, name: user.name, role: user.role })
   await audit('AUTH_GOOGLE_LOGIN', { userId: user.id })
-  return redirect(user.role === 'ADMIN' ? '/admin/users' : '/dashboard', [clearState, ...ctx().setCookies])
+  return redirect(user.role === 'ADMIN' ? '/admin' : '/dashboard', [clearState, ...ctx().setCookies])
 }

@@ -10,7 +10,7 @@ import { db } from '../server/db.ts'
 import { t } from '../server/i18n.ts'
 import { mail } from '../server/mail.ts'
 
-const home = (role: string) => (role === 'ADMIN' ? '/admin/users' : role === 'ANALYST' ? '/shared' : '/dashboard')
+const home = (role: string) => (role === 'ADMIN' ? '/admin' : role === 'ANALYST' ? '/shared' : '/dashboard')
 
 async function issueToken(userId: string, type: 'EMAIL_VERIFY' | 'PASSWORD_RESET', ttlMs: number) {
   const token = randomToken()

@@ -88,6 +88,7 @@ model User {
   auditLogs      AuditLog[]
   categories     Category[]      @relation("CategoryOwner")
   reviews        Review[]
+  announcements  Announcement[]
 }
 
 model Session {
@@ -258,6 +259,25 @@ model Review {
   author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, authorId])
+}
+
+enum AnnouncementTone {
+  INFO
+  WARNING
+}
+
+/// Admin's message shown as a banner to every signed-in user until they dismiss it
+model Announcement {
+  id          String           @id @default(cuid())
+  title       String           @default("")
+  text        String
+  tone        AnnouncementTone @default(INFO)
+  active      Boolean          @default(true)
+  createdById String?
+  createdAt   DateTime         @default(now())
+  createdBy   User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([active])
 }
 
 model ProjectAccess {

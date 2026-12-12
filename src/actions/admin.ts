@@ -1,6 +1,6 @@
 'use server'
 
-import { categorySchema, idSchema, roleSchema } from '../lib/schemas.ts'
+import { announcementSchema, categorySchema, idSchema, roleSchema } from '../lib/schemas.ts'
 import { formAction, guard, UserError } from '../server/action-utils.ts'
 import { audit } from '../server/audit.ts'
 import { requireUser } from '../server/auth.ts'
@@ -33,6 +33,35 @@ export async function setUserBlockedAction(userId: unknown, blocked: unknown) {
     const user = await db.user.update({ where: { id }, data: { isBlocked } })
     if (isBlocked) await db.session.deleteMany({ where: { userId: id } })
     await audit('ADMIN_USER_BLOCK', { entity: 'User', entityId: id, details: { blocked: isBlocked, email: user.email } })
+    return null
+  })
+}
+
+export const createAnnouncementAction = formAction(announcementSchema, async (data) => {
+  const admin = requireUser('ADMIN')
+  const a = await db.announcement.create({ data: { ...data, createdById: admin.id } })
+  await audit('ADMIN_ANNOUNCEMENT_CREATE', { entity: 'Announcement', entityId: a.id, details: { tone: data.tone } })
+  return { ok: true, message: t('msg.announcementCreated') }
+})
+
+/** Hide a live announcement or show a hidden one again */
+export async function toggleAnnouncementAction(announcementId: unknown) {
+  return guard(async () => {
+    requireUser('ADMIN')
+    const id = idSchema.parse(announcementId)
+    const a = await db.announcement.findUniqueOrThrow({ where: { id } })
+    await db.announcement.update({ where: { id }, data: { active: !a.active } })
+    await audit('ADMIN_ANNOUNCEMENT_UPDATE', { entity: 'Announcement', entityId: id, details: { active: !a.active } })
+    return null
+  })
+}
+
+export async function deleteAnnouncementAction(announcementId: unknown) {
+  return guard(async () => {
+    requireUser('ADMIN')
+    const id = idSchema.parse(announcementId)
+    await db.announcement.delete({ where: { id } })
+    await audit('ADMIN_ANNOUNCEMENT_DELETE', { entity: 'Announcement', entityId: id })
     return null
   })
 }

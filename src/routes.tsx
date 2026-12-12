@@ -19,6 +19,7 @@ export type PageName =
   | 'project'
   | 'project-edit'
   | 'shared'
+  | 'admin-overview'
   | 'admin-users'
   | 'admin-categories'
   | 'admin-audit'
@@ -36,6 +37,7 @@ const ROUTES: { pattern: RegExp; page: PageName; access: Access }[] = [
   { pattern: /^\/projects\/([\w-]+)\/edit$/, page: 'project-edit', access: ['USER'] },
   { pattern: /^\/projects\/([\w-]+)$/, page: 'project', access: ['USER', 'ANALYST'] },
   { pattern: /^\/shared$/, page: 'shared', access: ['ANALYST'] },
+  { pattern: /^\/admin$/, page: 'admin-overview', access: ['ADMIN'] },
   { pattern: /^\/admin\/users$/, page: 'admin-users', access: ['ADMIN'] },
   { pattern: /^\/admin\/categories$/, page: 'admin-categories', access: ['ADMIN'] },
   { pattern: /^\/admin\/audit$/, page: 'admin-audit', access: ['ADMIN'] },
@@ -48,7 +50,7 @@ export type ResolvedRoute =
   | { kind: 'not-found' }
 
 export function homeFor(user: SessionUser): string {
-  return user.role === 'ADMIN' ? '/admin/users' : user.role === 'ANALYST' ? '/shared' : '/dashboard'
+  return user.role === 'ADMIN' ? '/admin' : user.role === 'ANALYST' ? '/shared' : '/dashboard'
 }
 
 export function resolveRoute(url: URL, user: SessionUser | null): ResolvedRoute {

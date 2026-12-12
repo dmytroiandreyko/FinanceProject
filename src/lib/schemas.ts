@@ -127,6 +127,13 @@ export const financingSchema = z
     }
   })
 
+/** Admin's announcement for all users */
+export const announcementSchema = z.object({
+  title: trimmed(120).min(3, 'v.titleShort'),
+  text: trimmed(500).min(3, 'v.textShort'),
+  tone: z.enum(['INFO', 'WARNING']),
+})
+
 /** Analyst's conclusion on a shared project */
 export const reviewSchema = z.object({
   projectId: id,

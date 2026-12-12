@@ -22,7 +22,6 @@ export function ReviewForm({ projectId, review }: { projectId: string; review?: 
         label={t('review.text')}
         textarea
         defaultValue={review?.text}
-        placeholder={t('review.textPh')}
         hint={t('review.textHint')}
         required
       />

@@ -384,3 +384,20 @@ export function NpvHistogram({ bins, total, currency }: { bins: { x0: number; x1
     </>
   )
 }
+
+/** Admin overview: new registrations per week (counts only, no financial data) */
+export function WeeklyCountChart({ rows, name }: { rows: { label: string; count: number }[]; name: string }) {
+  const C = usePalette()
+  const tick = { fill: C.axis, fontSize: 12 }
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={rows} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke={C.grid} />
+        <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: C.grid }} minTickGap={12} />
+        <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={32} />
+        <Tooltip cursor={{ fill: C.cursor }} />
+        <Bar dataKey="count" name={name} fill={C.income} radius={[4, 4, 0, 0]} maxBarSize={28} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
