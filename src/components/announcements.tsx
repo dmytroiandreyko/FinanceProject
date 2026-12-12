@@ -47,7 +47,7 @@ export function AnnouncementBanner({ items }: { items: Item[] }) {
             role={warn ? 'alert' : 'status'}
             className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
               warn
-                ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200'
+                ? 'border-transparent bg-slate-900/85 text-slate-50 dark:bg-slate-100/85 dark:text-slate-900'
                 : 'border-indigo-200 bg-indigo-50 text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-100'
             }`}
           >
