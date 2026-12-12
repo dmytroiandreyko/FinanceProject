@@ -401,3 +401,29 @@ export function WeeklyCountChart({ rows, name }: { rows: { label: string; count:
     </ResponsiveContainer>
   )
 }
+
+/** Plan vs fact: planned profit (pale) next to the actual profit for each month */
+export function PlanFactChart({ rows, currency }: { rows: { label: string; plan: number; fact: number }[]; currency: string }) {
+  const C = usePalette()
+  const { t } = useI18n()
+  const { compact } = useNumberFormats()
+  const tick = { fill: C.axis, fontSize: 12 }
+  return (
+    <ResponsiveContainer width="100%" height={300}>
+      <BarChart data={rows} margin={{ top: 20, right: 8, left: 8, bottom: 0 }} barGap={2} barCategoryGap="20%">
+        <CartesianGrid vertical={false} stroke={C.grid} />
+        <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: C.grid }} minTickGap={16} />
+        <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(v)} width={56} />
+        <ReferenceLine y={0} stroke={C.zero} />
+        <Tooltip cursor={{ fill: C.cursor }} content={<TooltipBox currency={currency} />} />
+        <Legend formatter={legendFmt} iconType="circle" iconSize={8} />
+        <Bar dataKey="plan" name={t('plan.chart.plan')} fill={C.zero} radius={[4, 4, 0, 0]} maxBarSize={18} />
+        <Bar dataKey="fact" name={t('plan.chart.fact')} fill={C.income} radius={[4, 4, 0, 0]} maxBarSize={18}>
+          {rows.map((r) => (
+            <Cell key={r.label} fill={r.fact < r.plan ? C.expense : C.income} />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}

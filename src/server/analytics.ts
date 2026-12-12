@@ -12,6 +12,7 @@ import {
   type OperationKind,
   type Periodicity,
 } from '../lib/finance.ts'
+import { categoryMonths, type CategoryMonths } from '../lib/plan-fact.ts'
 import { computeTaxes, lineDate, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
@@ -33,6 +34,9 @@ export interface ProjectAnalytics {
     /** expected inflation, % per year; null if not taken into account */
     inflationRate: number | null
     indexOps: boolean
+    stage: 'PLANNING' | 'ACTIVE'
+    /** YYYY-MM-DD; null while planning */
+    launchedAt: string | null
   }
   summary: FinancialSummary
   /** period picked on the analytics tab (index in summary.periods); null: the whole project */
@@ -46,6 +50,8 @@ export interface ProjectAnalytics {
   /** last income date and last expense or investment date (YYYY-MM-DD) */
   lastIncome: string | null
   lastCost: string | null
+  /** every category's amounts by month (operations and taxes): the basis of plan vs fact */
+  categoryMonths: CategoryMonths[]
   /** category totals of the selected period (or of the whole project) */
   byCategory: { name: string; type: OperationKind; total: number }[]
   operations: {
@@ -157,9 +163,21 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       ownerId: project.ownerId,
       inflationRate: inflation,
       indexOps: project.indexOps,
+      stage: project.stage,
+      launchedAt: project.launchedAt ? project.launchedAt.toISOString().slice(0, 10) : null,
     },
     summary,
     selectedIndex,
+    categoryMonths: categoryMonths([
+      ...project.operations.map((o) => ({
+        key: o.categoryId,
+        name: categoryLabel(o.category, locale),
+        type: o.type,
+        date: o.date,
+        amount: amountOf(o),
+      })),
+      ...taxLines.map((l) => ({ key: `tax:${l.kind}`, name: t(`tax.kind.${l.kind}`), type: 'EXPENSE' as const, date: lineDate(l), amount: l.amount })),
+    ]),
     inflation:
       inflation === null
         ? null

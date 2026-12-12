@@ -10,13 +10,15 @@ import { t } from '../server/i18n.ts'
 
 export const createProjectAction = formAction(projectSchema, async (data) => {
   const user = requireUser('USER')
-  const project = await db.project.create({ data: { ...data, ownerId: user.id } })
+  const project = await db.project.create({
+    data: { ...data, ownerId: user.id, launchedAt: data.stage === 'ACTIVE' ? new Date() : null },
+  })
   await audit('PROJECT_CREATE', { entity: 'Project', entityId: project.id })
   // go straight to the tab where work on a new project starts
   return { ok: true, redirect: `/projects/${project.id}?tab=funding` }
 })
 
-export const updateProjectAction = formAction(projectSchema.extend({ projectId: idSchema }), async ({ projectId, ...data }) => {
+export const updateProjectAction = formAction(projectSchema.extend({ projectId: idSchema }), async ({ projectId, stage: _stage, ...data }) => {
   const { project } = await requireProjectAccess(projectId, 'write')
   if (data.currency !== project.currency) {
     const count = await db.operation.count({ where: { projectId } })

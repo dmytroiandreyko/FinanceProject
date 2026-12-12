@@ -64,6 +64,8 @@ export const projectSchema = z.object({
     z.coerce.number({ message: 'v.number' }).min(0, 'v.rateNegative').max(200, 'v.rateTooBig').nullable(),
   ),
   indexOps: z.preprocess((v) => v === 'on' || v === true, z.boolean()),
+  // only on creation; later the stage changes through launch / back to planning
+  stage: z.enum(['PLANNING', 'ACTIVE']).optional(),
 })
 
 /** Money fields arrive grouped with spaces ("1 000 000,50") from AmountInput */

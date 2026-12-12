@@ -62,6 +62,12 @@ enum TaxRegime {
   COMPANY
 }
 
+/// Project lifecycle: a plan being evaluated, or a business that is already running
+enum ProjectStage {
+  PLANNING
+  ACTIVE
+}
+
 enum Currency {
   UAH
   USD
@@ -151,6 +157,9 @@ model Project {
   inflationRate Decimal?       @db.Decimal(6, 3)
   // entered income and expenses are in start-date prices: grow them with inflation
   indexOps     Boolean         @default(false)
+  stage        ProjectStage    @default(PLANNING)
+  // when the business was launched (stage became ACTIVE)
+  launchedAt   DateTime?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   owner        User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
@@ -158,6 +167,7 @@ model Project {
   financing    FinancingItem[]
   employees    Employee[]
   reviews      Review[]
+  plan         PlanBaseline?
   access       ProjectAccess[]
   invites      ProjectInvite[]
 
@@ -278,6 +288,16 @@ model Announcement {
   createdBy   User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([active])
+}
+
+/// Frozen plan: the project's monthly amounts per category when the owner fixed the plan
+model PlanBaseline {
+  id        String   @id @default(cuid())
+  projectId String   @unique
+  // CategoryMonths[] (see src/lib/plan-fact.ts)
+  data      Json
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 model ProjectAccess {

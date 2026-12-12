@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Receipt,
   ShieldAlert,
+  Target,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -12,7 +13,8 @@ import { createProjectAction, deleteProjectAction, updateProjectAction } from '.
 import { cancelInviteAction, revokeAccessAction, shareProjectAction } from '../actions/sharing.ts'
 import { AiAssistant } from '../components/ai-assistant.tsx'
 import { ScrollActiveTab } from '../components/client-controls.tsx'
-import { CashFlowChart, CategoryChart, PaybackChart, SimpleChart } from '../components/charts.tsx'
+import { CashFlowChart, CategoryChart, PaybackChart, PlanFactChart, SimpleChart } from '../components/charts.tsx'
+import { LaunchProjectButton, SavePlanButton, UnlaunchButton } from '../components/plan-controls.tsx'
 import { FinancingForm } from '../components/financing-form.tsx'
 import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton, DeleteSeriesButton, Field } from '../components/form.tsx'
 import { OperationForm } from '../components/operation-form.tsx'
@@ -27,6 +29,7 @@ import type { DictKey } from '../i18n/index.ts'
 import { categoryLabel, sortCategories, visibleCategoriesWhere } from '../lib/category.ts'
 import type { Periodicity } from '../lib/finance.ts'
 import { isSource, itemSchedule, monthlyDepreciation, sourceAmount, upfrontNeed } from '../lib/financing.ts'
+import { comparePlanFact, monthKey, type CategoryMonths } from '../lib/plan-fact.ts'
 import { periodicitySchema } from '../lib/schemas.ts'
 import { basesFor, netSalary, staffEsv, TAX_KINDS, TAX_REGIMES, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
 import { requireProjectAccess, visibleProjectsWhere } from '../server/access.ts'
@@ -118,7 +121,7 @@ function ProjectCards({
             </div>
           )}
           <p className="mt-auto pt-4 text-xs text-slate-500 dark:text-slate-500">
-            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('projects.ops', { n: operations.length })}
+            {t(`stage.${p.stage}`)} · {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('projects.ops', { n: operations.length })}
           </p>
         </a>
         )
@@ -307,6 +310,17 @@ function ProjectFields({
           hint={t('pform.taxHint')}
         />
       </div>
+      {!p && (
+        <div className="sm:col-span-2">
+          <Field
+            name="stage"
+            label={t('stage.label')}
+            defaultValue="PLANNING"
+            options={(['PLANNING', 'ACTIVE'] as const).map((v) => ({ value: v, label: t(`stage.option.${v}`) }))}
+            hint={t('stage.hint')}
+          />
+        </div>
+      )}
       <div className="sm:col-span-2">
         <Field
           name="inflationRate"
@@ -348,7 +362,8 @@ export async function ProjectNewPage() {
 }
 
 export async function ProjectEditPage({ id }: { id: string }) {
-  const { t } = fmt()
+  const f = fmt()
+  const { t } = f
   await requireProjectAccess(id, 'write')
   const [a, rate, inflation] = await Promise.all([loadProjectAnalytics(id), getDiscountRate(), getInflation()])
   return (
@@ -365,6 +380,23 @@ export async function ProjectEditPage({ id }: { id: string }) {
         <ActionForm action={updateProjectAction} submitLabel={t('common.save')} hidden={{ projectId: id }}>
           <ProjectFields p={a.project} regime={a.taxes.regime} suggestedRate={rate} inflation={inflation} />
         </ActionForm>
+      </Card>
+      <Card title={t('stage.title')}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-md text-sm text-slate-600 dark:text-slate-400">
+            <p className="mb-1 font-medium text-slate-900 dark:text-slate-100">
+              {a.project.stage === 'ACTIVE' && a.project.launchedAt
+                ? t('stage.activeSince', { date: f.date(a.project.launchedAt) })
+                : t(`stage.${a.project.stage}`)}
+            </p>
+            {t(a.project.stage === 'ACTIVE' ? 'stage.activeText' : a.operations.length > 0 ? 'stage.planningText' : 'stage.needOps')}
+          </div>
+          {a.project.stage === 'ACTIVE' ? (
+            <UnlaunchButton projectId={id} />
+          ) : (
+            a.operations.length > 0 && <LaunchProjectButton projectId={id} />
+          )}
+        </div>
       </Card>
       <Card title={t('pform.danger')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -392,6 +424,7 @@ const TABS = [
   ['taxes', 'tab.taxes'],
   // analysis built on that data
   ['analytics', 'tab.overview'],
+  ['plan', 'tab.plan'],
   ['risk', 'tab.risk'],
   ['access', 'tab.access'],
 ] as const
@@ -402,6 +435,7 @@ const TAB_ICONS: Record<(typeof TABS)[number][0], LucideIcon> = {
   funding: Landmark,
   taxes: Receipt,
   analytics: ChartColumn,
+  plan: Target,
   risk: ShieldAlert,
   access: Users,
 }
@@ -411,12 +445,14 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
   const { t } = f
   const { isOwner, user } = await requireProjectAccess(id, 'read')
   const period = periodicitySchema.safeParse(url.searchParams.get('period'))
-  const tab = TABS.find(([k]) => k === url.searchParams.get('tab'))?.[0] ?? 'overview'
+  const requested = TABS.find(([k]) => k === url.searchParams.get('tab'))?.[0] ?? 'overview'
   const atParam = url.searchParams.get('at')
-  const a = await loadProjectAnalytics(id, period.success ? period.data : undefined, tab === 'analytics' && atParam ? Number(atParam) : null)
+  const a = await loadProjectAnalytics(id, period.success ? period.data : undefined, requested === 'analytics' && atParam ? Number(atParam) : null)
   const p = a.project
   const periodQuery = period.success ? `?period=${period.data}` : ''
-  const visibleTabs = TABS.filter(([k]) => k !== 'access' || isOwner)
+  // plan vs actual exists only once the business is running
+  const visibleTabs = TABS.filter(([k]) => (k !== 'access' || isOwner) && (k !== 'plan' || p.stage === 'ACTIVE'))
+  const tab = visibleTabs.some(([k]) => k === requested) ? requested : 'overview'
 
   return (
     <>
@@ -425,7 +461,10 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
         subtitle={
           <>
             {!isOwner && <>{t('project.owner', { name: p.ownerName })} · </>}
-            {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('project.rate', { rate: f.num(p.discountRate) })}
+            <Badge tone={p.stage === 'ACTIVE' ? 'green' : 'indigo'}>
+              {p.stage === 'ACTIVE' && p.launchedAt ? t('stage.activeSince', { date: f.date(p.launchedAt) }) : t(`stage.${p.stage}`)}
+            </Badge>{' '}
+            · {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('project.rate', { rate: f.num(p.discountRate) })}
             {!isOwner && (
               <>
                 {' '}
@@ -510,6 +549,7 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       {tab === 'overview' && <Simple a={a} />}
       {tab === 'analytics' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
+      {tab === 'plan' && <PlanFact a={a} isOwner={isOwner} />}
       {tab === 'funding' && (
         <Funding a={a} isOwner={isOwner} editId={url.searchParams.get('edit')} editOpId={url.searchParams.get('editOp')} itemId={url.searchParams.get('item')} />
       )}
@@ -944,6 +984,177 @@ function InflationBlock({ a }: { a: ProjectAnalytics }) {
   )
 }
 
+/** "YYYY-MM" → "MM.YYYY" */
+const monthLabel = (m: string) => `${m.slice(5)}.${m.slice(0, 4)}`
+
+/**
+ * Plan vs fact: the frozen plan against the current data for the months that have already come.
+ * The owner fixes (or replaces) the plan; everyone with access sees the comparison.
+ */
+async function PlanFact({ a, isOwner }: { a: ProjectAnalytics; isOwner: boolean }) {
+  const f = fmt()
+  const { t } = f
+  const p = a.project
+  const c = p.currency
+  const baseline = await db.planBaseline.findUnique({ where: { projectId: p.id } })
+
+  if (!baseline) {
+    // running project created as such: no forecast was frozen at launch
+    return (
+      <Card title={t('plan.title')}>
+        <div className="max-w-2xl space-y-3 text-sm text-slate-700 dark:text-slate-300">
+          <p>{t('plan.introActive')}</p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>{t('plan.step1')}</li>
+            <li>{t('plan.step2Active')}</li>
+            <li>{t('plan.step3')}</li>
+          </ol>
+          {!isOwner ? (
+            <p className={muted}>{t('plan.noneReader')}</p>
+          ) : a.operations.length === 0 ? (
+            <p className={muted}>{t('plan.needOps')}</p>
+          ) : (
+            <div className="pt-2">
+              <SavePlanButton projectId={p.id} label={t('plan.fix')} />
+            </div>
+          )}
+        </div>
+      </Card>
+    )
+  }
+
+  const pf = comparePlanFact(baseline.data as unknown as CategoryMonths[], a.categoryMonths, monthKey(new Date()))
+  const signed = (v: number) => `${v > 0 ? '+' : ''}${f.money(v, c)}`
+  const diffCls = (bad: boolean, v: number) =>
+    Math.abs(v) < 0.005 ? muted : bad ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
+  const profitDiff = pf.fact.profit - pf.plan.profit
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className={`text-sm ${muted}`}>
+          {p.launchedAt && <>{t('stage.activeSince', { date: f.date(p.launchedAt) })} · </>}
+          {t('plan.fixedAt', { date: f.date(baseline.createdAt) })}
+        </p>
+        {isOwner && (
+          <div className="flex items-center gap-2">
+            <SavePlanButton projectId={p.id} label={t('plan.replace')} />
+          </div>
+        )}
+      </div>
+
+      {pf.months.length === 0 ? (
+        <Empty title={t('plan.nothingYet')}>{t('plan.nothingYetText')}</Empty>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat
+              label={t('plan.st.income')}
+              value={f.money(pf.fact.income, c)}
+              tone={pf.fact.income >= pf.plan.income ? 'good' : 'bad'}
+              hint={t('plan.st.incomeHint', { plan: f.money(pf.plan.income, c), pct: f.pct(pf.incomeDone) })}
+              info={t('plan.st.income.info')}
+            />
+            <Stat
+              label={t('plan.st.expense')}
+              value={f.money(pf.fact.expense, c)}
+              tone={pf.fact.expense <= pf.plan.expense ? 'good' : 'bad'}
+              hint={t('plan.st.expenseHint', { plan: f.money(pf.plan.expense, c), pct: f.pct(pf.expenseUsed) })}
+              info={t('plan.st.expense.info')}
+            />
+            <Stat
+              label={t('plan.st.profit')}
+              value={f.money(pf.fact.profit, c)}
+              tone={profitDiff >= 0 ? 'good' : 'bad'}
+              hint={t('plan.st.profitHint', { plan: f.money(pf.plan.profit, c), diff: signed(profitDiff) })}
+            />
+            <Stat
+              label={t('plan.st.investment')}
+              value={f.money(pf.fact.investment, c)}
+              hint={t('plan.st.planOnly', { plan: f.money(pf.plan.investment, c) })}
+            />
+          </div>
+
+          <Card title={t('plan.chart')}>
+            <PlanFactChart
+              rows={pf.months.map((m) => ({ label: monthLabel(m.month), plan: m.plan.profit, fact: m.fact.profit }))}
+              currency={c}
+            />
+            <p className={`mt-2 text-xs ${muted}`}>{t('plan.chartNote')}</p>
+          </Card>
+
+          <Card title={t('plan.byCategory')}>
+            <div className="-mx-5 -my-5 overflow-x-auto">
+              <table className="table tabular-nums">
+                <thead>
+                  <tr>
+                    <th>{t('col.category')}</th>
+                    <th>{t('col.type')}</th>
+                    <th className="text-right">{t('plan.col.plan')}</th>
+                    <th className="text-right">{t('plan.col.fact')}</th>
+                    <th className="text-right">{t('plan.col.diff')}</th>
+                    <th className="text-right">%</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pf.categories.map((r) => (
+                    <tr key={r.key}>
+                      <td>{r.name}</td>
+                      <td className={muted}>{t(`type.${r.type}`)}</td>
+                      <td className="text-right">{f.num(r.plan)}</td>
+                      <td className="text-right">{f.num(r.fact)}</td>
+                      <td className={`text-right font-medium ${diffCls(r.unfavorable, r.diff)}`}>{signed(r.diff)}</td>
+                      <td className={`text-right ${diffCls(r.unfavorable, r.diff)}`}>
+                        {r.pct === null ? t('plan.unplanned') : `${r.pct > 0 ? '+' : ''}${f.num(r.pct)} %`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <Card title={t('plan.byMonth')}>
+            <div className="-mx-5 -my-5 overflow-x-auto">
+              <table className="table tabular-nums">
+                <thead>
+                  <tr>
+                    <th>{t('col.period')}</th>
+                    <th className="text-right">{t('plan.col.incomePlan')}</th>
+                    <th className="text-right">{t('plan.col.incomeFact')}</th>
+                    <th className="text-right">{t('plan.col.expensePlan')}</th>
+                    <th className="text-right">{t('plan.col.expenseFact')}</th>
+                    <th className="text-right">{t('plan.col.profitDiff')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pf.months.map((m) => {
+                    const d = m.fact.profit - m.plan.profit
+                    return (
+                      <tr key={m.month}>
+                        <td className="whitespace-nowrap">
+                          {monthLabel(m.month)}
+                          {m.partial && <span className={`ml-1 text-xs ${muted}`}>({t('plan.partial')})</span>}
+                        </td>
+                        <td className={`text-right ${muted}`}>{f.num(m.plan.income)}</td>
+                        <td className="text-right">{f.num(m.fact.income)}</td>
+                        <td className={`text-right ${muted}`}>{f.num(m.plan.expense)}</td>
+                        <td className="text-right">{f.num(m.fact.expense)}</td>
+                        <td className={`text-right font-medium ${diffCls(d < 0, d)}`}>{signed(d)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <p className={`text-xs ${muted}`}>{t('plan.note')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Risk({ a }: { a: ProjectAnalytics }) {
   const p = a.project
   if (a.operations.length === 0) {
@@ -1111,10 +1322,17 @@ async function Operations({
   // The "in project currency" column is needed only when some operations use another currency
   const foreign = all.some((o) => o.currency !== p.currency)
   const typeTone = { INCOME: 'income', EXPENSE: 'expense', INVESTMENT: 'investment' } as const
+  // in a running business, operations after today are still a forecast
+  const today = new Date().toISOString().slice(0, 10)
 
   return (
     <div className="space-y-6">
       <p className={`max-w-3xl text-sm leading-relaxed ${muted}`}>{t('ops.explain')}</p>
+      {p.stage === 'ACTIVE' && (
+        <p className="max-w-3xl rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-100">
+          {t('ops.activeHint')}
+        </p>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         {isOwner && (
           <div className="min-w-0 lg:order-2">
@@ -1158,7 +1376,14 @@ async function Operations({
                   <tbody>
                     {rows.map((o) => (
                       <tr key={o.id} className={o.id === editId ? 'bg-indigo-50 dark:bg-indigo-500/15' : undefined}>
-                        <td className="whitespace-nowrap">{f.date(o.date)}</td>
+                        <td className="whitespace-nowrap">
+                          {f.date(o.date)}
+                          {p.stage === 'ACTIVE' && o.date > today && (
+                            <div className="mt-1">
+                              <Badge tone="slate">{t('ops.forecast')}</Badge>
+                            </div>
+                          )}
+                        </td>
                         <td className="hidden sm:table-cell">
                           <Badge tone={typeTone[o.type]}>{t(`type.${o.type}`)}</Badge>
                         </td>
