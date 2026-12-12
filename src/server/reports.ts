@@ -1,4 +1,5 @@
 import 'server-only'
+import type { ProjectReview } from './reviews.ts'
 import { createRequire } from 'node:module'
 import ExcelJS from 'exceljs'
 import type { DictKey } from '../i18n/index.ts'
@@ -59,7 +60,9 @@ function indicatorRows(a: ProjectAnalytics, f: ReturnType<typeof fmt>) {
 
 const FLOW_COLS: DictKey[] = ['col.period', 'col.income', 'col.expense', 'col.investment', 'col.net', 'col.discounted', 'col.cumulativeDiscounted']
 
-export async function buildPdf(a: ProjectAnalytics): Promise<Buffer> {
+const VERDICT_COLOR = { RECOMMEND: '#047857', CONDITIONAL: '#b45309', REJECT: '#b91c1c' } as const
+
+export async function buildPdf(a: ProjectAnalytics, reviews: ProjectReview[] = []): Promise<Buffer> {
   const f = fmt()
   const t = f.t
   const p = a.project
@@ -97,6 +100,24 @@ export async function buildPdf(a: ProjectAnalytics): Promise<Buffer> {
         layout: 'lightHorizontalLines',
         margin: [0, 0, 0, 16],
       },
+      ...(reviews.length
+        ? [
+            { text: t('review.title'), fontSize: 12, bold: true, margin: [0, 0, 0, 6] },
+            ...reviews.map((r) => ({
+              stack: [
+                {
+                  text: [
+                    { text: t(`review.v.${r.verdict}`), bold: true, color: VERDICT_COLOR[r.verdict] },
+                    { text: ` · ${r.authorName} · ${f.date(r.updatedAt)}`, color: '#64748b' },
+                  ],
+                },
+                { text: r.text, margin: [0, 2, 0, 0] },
+              ],
+              margin: [0, 0, 0, 10],
+            })),
+            { text: '', margin: [0, 0, 0, 6] },
+          ]
+        : []),
       { text: t('report.flows'), fontSize: 12, bold: true, margin: [0, 0, 0, 6] },
       {
         table: {

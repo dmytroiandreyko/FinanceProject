@@ -127,6 +127,13 @@ export const financingSchema = z
     }
   })
 
+/** Analyst's conclusion on a shared project */
+export const reviewSchema = z.object({
+  projectId: id,
+  verdict: z.enum(['RECOMMEND', 'CONDITIONAL', 'REJECT'], { message: 'v.verdict' }),
+  text: trimmed(4000).min(20, 'v.reviewShort'),
+})
+
 /** Hired staff: a group of people in one role with the same gross salary */
 export const employeeSchema = z
   .object({

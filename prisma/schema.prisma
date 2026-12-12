@@ -87,6 +87,7 @@ model User {
   operations     Operation[]     @relation("OperationAuthor")
   auditLogs      AuditLog[]
   categories     Category[]      @relation("CategoryOwner")
+  reviews        Review[]
 }
 
 model Session {
@@ -155,6 +156,7 @@ model Project {
   operations   Operation[]
   financing    FinancingItem[]
   employees    Employee[]
+  reviews      Review[]
   access       ProjectAccess[]
   invites      ProjectInvite[]
 
@@ -232,6 +234,30 @@ model Employee {
   project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
+}
+
+/// Analyst's verdict on a shared project
+enum ReviewVerdict {
+  RECOMMEND
+  CONDITIONAL
+  REJECT
+}
+
+/// Analyst's conclusion on a project: one per analyst, editable; the owner sees it
+model Review {
+  id        String        @id @default(cuid())
+  projectId String
+  authorId  String
+  verdict   ReviewVerdict
+  text      String
+  // NPV when the review was written: shows the owner that the data changed since
+  npv       Decimal       @db.Decimal(18, 2)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, authorId])
 }
 
 model ProjectAccess {

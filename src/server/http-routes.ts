@@ -6,6 +6,7 @@ import { audit } from './audit.ts'
 import { AccessError } from './auth.ts'
 import { finishGoogleLogin, startGoogleLogin } from './google.ts'
 import { buildPdf, buildXlsx } from './reports.ts'
+import { loadReviews } from './reviews.ts'
 
 /**
  * Plain HTTP routes outside RSC: report downloads and OAuth callbacks.
@@ -28,7 +29,7 @@ export async function handleHttpRoute(request: Request, url: URL): Promise<Respo
     }
     const period = periodicitySchema.safeParse(url.searchParams.get('period'))
     const analytics = await loadProjectAnalytics(projectId, period.success ? period.data : undefined)
-    const body = format === 'pdf' ? await buildPdf(analytics) : await buildXlsx(analytics)
+    const body = format === 'pdf' ? await buildPdf(analytics, await loadReviews(projectId)) : await buildXlsx(analytics)
     await audit('REPORT_EXPORT', { entity: 'Project', entityId: projectId, details: { format } })
     const filename = `report-${projectId}.${format}`
     return new Response(new Uint8Array(body), {

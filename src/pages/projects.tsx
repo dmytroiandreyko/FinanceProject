@@ -18,6 +18,7 @@ import { ActionButton, ActionForm, DeleteFinancingButton, DeleteOperationButton,
 import { OperationForm } from '../components/operation-form.tsx'
 import { OpsFilter } from '../components/ops-filter.tsx'
 import { PeriodPicker } from '../components/period-picker.tsx'
+import { DeleteReviewButton, ReviewForm } from '../components/review-form.tsx'
 import { RiskPanel } from '../components/risk.tsx'
 import { DeleteEmployeeButton, EmployeeForm, PayrollSwitch } from '../components/tax-forms.tsx'
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
@@ -35,6 +36,7 @@ import type { SessionUser } from '../server/context.ts'
 import { db } from '../server/db.ts'
 import { fmt } from '../server/i18n.ts'
 import { getCurrentRates, getDiscountRate, getInflation } from '../server/nbu.ts'
+import { latestVerdicts, loadReviews, type ReviewVerdict } from '../server/reviews.ts'
 
 const muted = 'text-slate-500 dark:text-slate-400'
 const heading = 'text-slate-900 dark:text-slate-100'
@@ -47,15 +49,29 @@ async function loadProjectCards(user: SessionUser) {
     orderBy: { updatedAt: 'desc' },
     select: { id: true },
   })
-  return Promise.all(projects.map((p) => loadProjectAnalytics(p.id)))
+  const ids = projects.map((p) => p.id)
+  // owners see the latest analyst verdict, an analyst sees their own
+  const [items, verdicts] = await Promise.all([
+    Promise.all(ids.map((id) => loadProjectAnalytics(id))),
+    latestVerdicts(ids, user.role === 'ANALYST' ? user.id : undefined),
+  ])
+  return items.map((a) => ({ ...a, verdict: verdicts.get(a.project.id) ?? null }))
 }
 
-function ProjectCards({ items, cols = 'md:grid-cols-2 xl:grid-cols-3' }: { items: ProjectAnalytics[]; cols?: string }) {
+const VERDICT_TONE: Record<ReviewVerdict, 'green' | 'amber' | 'red'> = { RECOMMEND: 'green', CONDITIONAL: 'amber', REJECT: 'red' }
+
+function ProjectCards({
+  items,
+  cols = 'md:grid-cols-2 xl:grid-cols-3',
+}: {
+  items: (ProjectAnalytics & { verdict: ReviewVerdict | null })[]
+  cols?: string
+}) {
   const f = fmt()
   const { t } = f
   return (
     <div className={`grid gap-4 ${cols}`}>
-      {items.map(({ project: p, summary: s, simple, operations }) => {
+      {items.map(({ project: p, summary: s, simple, operations, verdict }) => {
         const now = new Date()
         const badge =
           simple.totalInvested === 0
@@ -95,6 +111,12 @@ function ProjectCards({ items, cols = 'md:grid-cols-2 xl:grid-cols-3' }: { items
               </dd>
             </div>
           </dl>
+          {verdict && (
+            <div className="mt-3 flex items-center gap-2 text-xs">
+              <span className={muted}>{t('review.card')}</span>
+              <Badge tone={VERDICT_TONE[verdict]}>{t(`review.v.${verdict}`)}</Badge>
+            </div>
+          )}
           <p className="mt-auto pt-4 text-xs text-slate-500 dark:text-slate-500">
             {p.currency} · {t('projects.start', { date: f.date(p.startDate) })} · {t('projects.ops', { n: operations.length })}
           </p>
@@ -387,7 +409,7 @@ const TAB_ICONS: Record<(typeof TABS)[number][0], LucideIcon> = {
 export async function ProjectPage({ id, url }: { id: string; url: URL }) {
   const f = fmt()
   const { t } = f
-  const { isOwner } = await requireProjectAccess(id, 'read')
+  const { isOwner, user } = await requireProjectAccess(id, 'read')
   const period = periodicitySchema.safeParse(url.searchParams.get('period'))
   const tab = TABS.find(([k]) => k === url.searchParams.get('tab'))?.[0] ?? 'overview'
   const atParam = url.searchParams.get('at')
@@ -482,6 +504,9 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
           )}
         </p>
       )}
+      {tab === 'overview' && (
+        <Reviews a={a} userId={user.id} isAnalyst={user.role === 'ANALYST'} editing={url.searchParams.get('editReview') === '1'} />
+      )}
       {tab === 'overview' && <Simple a={a} />}
       {tab === 'analytics' && <Overview a={a} />}
       {tab === 'risk' && <Risk a={a} />}
@@ -500,6 +525,67 @@ export async function ProjectPage({ id, url }: { id: string; url: URL }) {
       {tab === 'taxes' && <Taxes a={a} isOwner={isOwner} editId={url.searchParams.get('editEmp')} />}
       {tab === 'access' && isOwner && <Access projectId={id} />}
     </>
+  )
+}
+
+// ---------------------------------------------------------------- analyst reviews
+
+/**
+ * Analysts' conclusions on the Overview tab: the analyst writes and edits their own,
+ * the owner reads them (with a note when the project data changed after the review).
+ */
+async function Reviews({ a, userId, isAnalyst, editing }: { a: ProjectAnalytics; userId: string; isAnalyst: boolean; editing: boolean }) {
+  const f = fmt()
+  const { t } = f
+  const p = a.project
+  const reviews = await loadReviews(p.id)
+  const own = reviews.find((r) => r.authorId === userId)
+  if (!isAnalyst && reviews.length === 0) return null
+  const showForm = isAnalyst && (!own || editing)
+  return (
+    <Card title={t(isAnalyst ? 'review.titleAnalyst' : 'review.title')} className="mb-6">
+      {showForm && (
+        <div className={reviews.length > (own ? 1 : 0) ? 'mb-5 border-b border-slate-200 pb-5 dark:border-slate-800' : ''}>
+          {!own && <p className={`mb-4 text-sm ${muted}`}>{t('review.intro')}</p>}
+          <ReviewForm projectId={p.id} review={own ? { verdict: own.verdict, text: own.text } : undefined} />
+          {own && (
+            <a href={`/projects/${p.id}?tab=overview`} className="link mt-3 inline-block text-sm">
+              {t('common.cancel')}
+            </a>
+          )}
+        </div>
+      )}
+      <ul className="space-y-5">
+        {reviews
+          .filter((r) => !(showForm && r.authorId === userId))
+          .map((r) => {
+            const changed = Math.abs(r.npv - a.summary.npv) >= 0.01
+            return (
+              <li key={r.id}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Badge tone={VERDICT_TONE[r.verdict]}>{t(`review.v.${r.verdict}`)}</Badge>
+                  <span className={`text-sm font-medium ${heading}`}>{r.authorId === userId ? t('review.you') : r.authorName}</span>
+                  <span className={`text-xs ${muted}`}>{f.date(r.updatedAt)}</span>
+                  {r.authorId === userId && (
+                    <span className="ml-auto flex items-center gap-2">
+                      <a href={`/projects/${p.id}?tab=overview&editReview=1`} className="btn-secondary px-2 py-1 text-xs">
+                        {t('common.edit')}
+                      </a>
+                      <DeleteReviewButton projectId={p.id} />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 text-sm whitespace-pre-line text-slate-700 dark:text-slate-300">{r.text}</p>
+                {changed && (
+                  <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">
+                    {t('review.changed', { then: f.money(r.npv, p.currency), now: f.money(a.summary.npv, p.currency) })}
+                  </p>
+                )}
+              </li>
+            )
+          })}
+      </ul>
+    </Card>
   )
 }
 
