@@ -190,3 +190,62 @@ export function computeTaxes({ regime, start, operations, employees, payrollInOp
 
 /** Date the generated expense is booked on: the last day of its month */
 export const lineDate = (l: TaxLine) => new Date(Date.UTC(l.month.getUTCFullYear(), l.month.getUTCMonth() + 1, 0))
+
+/** Everything needed to recompute the monthly taxes when income or expenses change (serializable for the client) */
+export interface TaxScenarioInput {
+  regime: TaxRegime
+  /** first month of the monthly series, YYYY-MM-DD */
+  start: string
+  /** monthly income and expenses without taxes and generated payroll */
+  income: number[]
+  expense: number[]
+  employees: { count: number; salary: number; startDate: string; endDate: string | null }[]
+  payrollInOps: boolean
+  uahPerUnit: number
+  /** salary growth factor per month of the series (inflation indexing) */
+  salaryIndex: number[]
+}
+
+/**
+ * Monthly taxes and generated payroll for income × ki and expenses × ke, aligned with the series.
+ * Scenarios use it so that more income means more turnover tax, higher costs mean less profit tax,
+ * fixed taxes stay fixed and salaries (with their ЄСВ) move together with the other expenses.
+ */
+export function taxScenario(input: TaxScenarioInput): (ki: number, ke: number) => number[] {
+  const start = new Date(input.start + 'T00:00:00Z')
+  const y0 = start.getUTCFullYear()
+  const m0 = start.getUTCMonth()
+  const n = input.income.length
+  const at = (d: Date) => (d.getUTCFullYear() - y0) * 12 + d.getUTCMonth() - m0
+  const employees = input.employees.map((e) => ({
+    role: '',
+    count: e.count,
+    salary: e.salary,
+    startDate: new Date(e.startDate + 'T00:00:00Z'),
+    endDate: e.endDate ? new Date(e.endDate + 'T00:00:00Z') : null,
+  }))
+  const salaryIndex = (month: Date) => input.salaryIndex[at(month)] ?? 1
+  return (ki, ke) => {
+    const operations: TaxInput['operations'] = []
+    for (let m = 0; m < n; m++) {
+      const date = new Date(Date.UTC(y0, m0 + m, 15))
+      if (input.income[m]) operations.push({ date, type: 'INCOME', amount: input.income[m] * ki })
+      if (input.expense[m]) operations.push({ date, type: 'EXPENSE', amount: input.expense[m] * ke })
+    }
+    const lines = computeTaxes({
+      regime: input.regime,
+      start,
+      operations,
+      employees: employees.map((e) => ({ ...e, salary: e.salary * ke })),
+      payrollInOps: input.payrollInOps,
+      salaryIndex,
+      uahPerUnit: input.uahPerUnit,
+    })
+    const out = new Array<number>(n).fill(0)
+    for (const l of lines) {
+      const i = at(l.month)
+      if (i >= 0 && i < n) out[i] += l.amount
+    }
+    return out
+  }
+}

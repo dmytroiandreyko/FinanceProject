@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeTaxes, netSalary, staffEsv, type TaxInput } from './taxes.ts'
+import { computeTaxes, netSalary, staffEsv, taxScenario, type TaxInput, type TaxScenarioInput } from './taxes.ts'
 
 const d = (s: string) => new Date(s + 'T00:00:00Z')
 const base = (over: Partial<TaxInput>): TaxInput => ({
@@ -92,5 +92,55 @@ describe('project currency', () => {
     expect(staffEsv(500, 2026, 40)).toBe(110)
     // salary 100 USD = 4 000 UAH < 8 647 UAH: the minimum applies, 0.22 × 8 647 / 40
     expect(staffEsv(100, 2026, 40)).toBeCloseTo(47.56, 2)
+  })
+})
+
+describe('taxScenario', () => {
+  const input = (over: Partial<TaxScenarioInput>): TaxScenarioInput => ({
+    regime: 'FOP3',
+    start: '2026-01-01',
+    income: [100000, 100000, 100000],
+    expense: [60000, 60000, 60000],
+    employees: [],
+    payrollInOps: false,
+    uahPerUnit: 1,
+    salaryIndex: [1, 1, 1],
+    ...over,
+  })
+  const total = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x, 0) * 100) / 100
+
+  it('без змін дає ті самі податки, що й computeTaxes', () => {
+    const lines = computeTaxes(
+      base({
+        regime: 'FOP3',
+        operations: [0, 1, 2].flatMap((m) => [
+          { date: new Date(Date.UTC(2026, m, 10)), type: 'INCOME' as const, amount: 100000 },
+          { date: new Date(Date.UTC(2026, m, 20)), type: 'EXPENSE' as const, amount: 60000 },
+        ]),
+      }),
+    )
+    expect(total(taxScenario(input({}))(1, 1))).toBe(Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100)
+  })
+  it('ФОП 3: податок росте з доходом, а від витрат не залежить', () => {
+    const tax = taxScenario(input({}))
+    const esv = 0.22 * 8647 * 3
+    expect(total(tax(1.2, 1)) - esv).toBeCloseTo((total(tax(1, 1)) - esv) * 1.2, 1)
+    expect(total(tax(1, 1.5))).toBe(total(tax(1, 1)))
+  })
+  it('ТОВ: податок на прибуток падає, коли зростають витрати', () => {
+    const tax = taxScenario(input({ regime: 'COMPANY' }))
+    expect(total(tax(1, 1))).toBeCloseTo(0.18 * 120000, 1)
+    expect(total(tax(1, 1.5))).toBeCloseTo(0.18 * 30000, 1)
+    // a loss pays no profit tax
+    expect(total(tax(0.5, 1))).toBe(0)
+  })
+  it('ФОП 1–2: фіксовані податки не змінюються', () => {
+    const tax = taxScenario(input({ regime: 'FOP2' }))
+    expect(total(tax(0.5, 2))).toBe(total(tax(1, 1)))
+  })
+  it('зарплати й ЄСВ за працівників рухаються разом із витратами', () => {
+    const tax = taxScenario(input({ regime: 'NONE', employees: [{ count: 1, salary: 20000, startDate: '2026-01-01', endDate: null }] }))
+    expect(total(tax(1, 1))).toBeCloseTo(3 * (20000 + 4400), 1)
+    expect(total(tax(1, 1.1))).toBeCloseTo(3 * (22000 + 4840), 1)
   })
 })

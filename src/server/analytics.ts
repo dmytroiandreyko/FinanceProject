@@ -13,7 +13,7 @@ import {
   type Periodicity,
 } from '../lib/finance.ts'
 import { categoryMonths, type CategoryMonths } from '../lib/plan-fact.ts'
-import { computeTaxes, lineDate, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
+import { computeTaxes, lineDate, type TaxKind, type TaxRegime, type TaxScenarioInput } from '../lib/taxes.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
 import { getUahRate } from './nbu.ts'
@@ -51,6 +51,17 @@ export interface ProjectAnalytics {
   /** last income date and last expense or investment date (YYYY-MM-DD) */
   lastIncome: string | null
   lastCost: string | null
+  /**
+   * Monthly flows without taxes plus what is needed to recompute the taxes: risk scenarios change income
+   * and expenses and the taxes follow (turnover tax with income, profit tax with profit, fixed ones stay)
+   */
+  riskBase: {
+    income: number[]
+    expense: number[]
+    investment: number[]
+    baseIndex: number
+    tax: TaxScenarioInput
+  }
   /** every category's amounts by month (operations and taxes): the basis of plan vs fact */
   categoryMonths: CategoryMonths[]
   /** category totals of the selected period (or of the whole project) */
@@ -158,6 +169,43 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
   const step = periodicity ?? project.periodicity
   const summary = analyze(allOps, { start, periodicity: step, annualDiscountRate: discountRate, locale, valuationDate: project.startDate })
 
+  // monthly flows before taxes, aligned with summary.monthly
+  const months = summary.monthly.length
+  const riskIncome = new Array<number>(months).fill(0)
+  const riskExpense = new Array<number>(months).fill(0)
+  const riskInvestment = new Array<number>(months).fill(0)
+  for (const o of baseOps) {
+    const m = periodIndex(start, o.date, 'MONTH')
+    if (m >= months) continue
+    if (o.type === 'INCOME') riskIncome[m] += o.amount
+    else if (o.type === 'EXPENSE') riskExpense[m] += o.amount
+    else riskInvestment[m] += o.amount
+  }
+  const startMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1))
+  const riskBase: ProjectAnalytics['riskBase'] = {
+    income: riskIncome,
+    expense: riskExpense,
+    investment: riskInvestment,
+    baseIndex: summary.baseIndex,
+    tax: {
+      regime: project.taxRegime,
+      start: startMonth.toISOString().slice(0, 10),
+      income: riskIncome,
+      expense: riskExpense,
+      employees: employees.map((e) => ({
+        count: e.count,
+        salary: e.salary,
+        startDate: e.startDate.toISOString().slice(0, 10),
+        endDate: e.endDate ? e.endDate.toISOString().slice(0, 10) : null,
+      })),
+      payrollInOps: project.payrollInOps,
+      uahPerUnit: uahPerUnit ?? 1,
+      salaryIndex: Array.from({ length: months }, (_, m) =>
+        indexed ? grow(new Date(Date.UTC(startMonth.getUTCFullYear(), startMonth.getUTCMonth() + m + 1, 0))) : 1,
+      ),
+    },
+  }
+
   const selectedIndex = at !== undefined && at !== null && Number.isInteger(at) && at >= 0 && at < summary.periods.length ? at : null
   const inSelected = (d: Date) => selectedIndex === null || periodIndex(start, d, step) === selectedIndex
   const cats = new Map<string, { name: string; type: OperationKind; total: number }>()
@@ -192,6 +240,7 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       launchedAt: project.launchedAt ? project.launchedAt.toISOString().slice(0, 10) : null,
     },
     summary,
+    riskBase,
     selectedIndex,
     categoryMonths: categoryMonths([
       ...project.operations.map((o) => ({

@@ -106,3 +106,23 @@ describe('допоміжні', () => {
     expect(h.every((b) => b.x1 <= 0 || b.x0 >= -1e-9)).toBe(true)
   })
 })
+
+describe('податки в сценаріях', () => {
+  // turnover tax of 10 % of income, recomputed for each scenario
+  const taxed: FlowSeries = { ...base, taxes: (ki) => base.income.map((x) => 0.1 * x * ki) }
+  it('податок рахується від зміненого доходу, а не масштабується з витратами', () => {
+    const m = evaluate(taxed, 10, 'YEAR', { income: 20, expense: 0, investment: 0, rate: 0 })
+    // income 960, tax 96, expenses 300 → 564 a year
+    expect(m.npv).toBeCloseTo(npv(0.1, [-1000, 564, 564, 564]), 6)
+    const e = evaluate(taxed, 10, 'YEAR', { income: 0, expense: 10, investment: 0, rate: 0 })
+    // tax stays 80, expenses 330 → 390 a year
+    expect(e.npv).toBeCloseTo(npv(0.1, [-1000, 390, 390, 390]), 6)
+  })
+  it('критична зміна з податками теж дає NPV = 0', () => {
+    const rows = sensitivity(taxed, 10, 'YEAR', 20)
+    for (const f of ['income', 'expense', 'investment'] as const) {
+      const c = rows.find((r) => r.factor === f)!.critical!
+      expect(evaluate(taxed, 10, 'YEAR', { income: 0, expense: 0, investment: 0, rate: 0, [f]: c }).npv).toBeCloseTo(0, 3)
+    }
+  })
+})

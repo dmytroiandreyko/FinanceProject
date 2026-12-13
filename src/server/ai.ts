@@ -1,5 +1,6 @@
 import 'server-only'
-import { analyze } from '../lib/finance.ts'
+import { analyze, type FlowItem } from '../lib/finance.ts'
+import { taxScenario } from '../lib/taxes.ts'
 import type { ProjectAnalytics } from './analytics.ts'
 import { ctx } from './context.ts'
 
@@ -112,17 +113,29 @@ function runWhatIf(a: ProjectAnalytics, rawArgs: string) {
   const exp = clamp(args.expenseChangePct, -100, 500, 0)
   const inv = clamp(args.investmentChangePct, -100, 500, 0)
   const rate = clamp(args.discountRatePct, 0, 200, a.project.discountRate)
-  const k = { INCOME: 1 + inc / 100, EXPENSE: 1 + exp / 100, INVESTMENT: 1 + inv / 100 }
-  const after = analyze(
-    a.operations.map((o) => ({ date: new Date(o.date), type: o.type, amount: o.amountBase * k[o.type] })),
-    {
-      start: new Date(a.project.analysisStart ?? a.project.startDate),
-      periodicity: a.project.periodicity,
-      annualDiscountRate: rate,
-      locale: ctx().locale,
-      valuationDate: new Date(a.project.startDate),
-    },
-  )
+  // monthly flows before taxes; taxes are recomputed for the changed income and expenses
+  const ki = Math.max(0, 1 + inc / 100)
+  const ke = Math.max(0, 1 + exp / 100)
+  const kv = Math.max(0, 1 + inv / 100)
+  const rb = a.riskBase
+  const tax = taxScenario(rb.tax)(ki, ke)
+  const start = new Date(rb.tax.start + 'T00:00:00Z')
+  const items: FlowItem[] = []
+  for (let m = 0; m < rb.income.length; m++) {
+    const date = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + m, 15))
+    items.push(
+      { date, type: 'INCOME', amount: rb.income[m] * ki },
+      { date, type: 'EXPENSE', amount: rb.expense[m] * ke + tax[m] },
+      { date, type: 'INVESTMENT', amount: rb.investment[m] * kv },
+    )
+  }
+  const after = analyze(items, {
+    start,
+    periodicity: a.project.periodicity,
+    annualDiscountRate: rate,
+    locale: ctx().locale,
+    valuationDate: new Date(a.project.startDate),
+  })
   const pick = (s: typeof after) => ({
     profit: r2(s.profit),
     netResult: r2(s.netResult),

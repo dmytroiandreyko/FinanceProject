@@ -1171,9 +1171,11 @@ function Risk({ a }: { a: ProjectAnalytics }) {
       {a.summary.totalInvestment === 0 && <NoInvestmentNotice projectId={p.id} />}
       <IncomeGapNotice a={a} />
       <RiskPanel
-      // indicators always come from monthly flows, whatever grouping the page shows
-      periods={a.summary.monthly.map(({ income, expense, investment }) => ({ income, expense, investment }))}
-      baseIndex={a.summary.baseIndex}
+      // indicators always come from monthly flows, whatever grouping the page shows;
+      // expenses are before taxes, which are recomputed for every scenario
+      periods={a.riskBase.income.map((income, m) => ({ income, expense: a.riskBase.expense[m], investment: a.riskBase.investment[m] }))}
+      baseIndex={a.riskBase.baseIndex}
+      tax={a.riskBase.tax}
       discountRate={p.discountRate}
       periodicity="MONTH"
       currency={p.currency}

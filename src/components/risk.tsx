@@ -14,6 +14,7 @@ import {
   type Scenario,
   type SensitivityRow,
 } from '../lib/risk.ts'
+import { taxScenario, type TaxScenarioInput } from '../lib/taxes.ts'
 import { NpvHistogram } from './charts.tsx'
 import { useI18n } from './i18n.tsx'
 import { Card, Stat } from './ui.tsx'
@@ -82,6 +83,7 @@ const ADJ_FIELDS: { key: keyof Adjustment; label: DictKey }[] = [
 export function RiskPanel({
   periods,
   baseIndex,
+  tax,
   discountRate,
   periodicity,
   currency,
@@ -89,13 +91,15 @@ export function RiskPanel({
   periods: PeriodInput[]
   /** index of the project start month in `periods` */
   baseIndex: number
+  /** inputs to recompute taxes per scenario; `periods` expenses then exclude taxes */
+  tax: TaxScenarioInput
   discountRate: number
   periodicity: Periodicity
   currency: string
 }) {
   const f = useI18n()
   const { t } = f
-  const base = useMemo(() => seriesFromPeriods(periods, baseIndex), [periods, baseIndex])
+  const base = useMemo(() => seriesFromPeriods(periods, baseIndex, taxScenario(tax)), [periods, baseIndex, tax])
   const baseMetrics = useMemo(() => evaluate(base, discountRate, periodicity), [base, discountRate, periodicity])
 
   // ---- scenarios

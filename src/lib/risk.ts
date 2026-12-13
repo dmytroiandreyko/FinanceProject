@@ -24,6 +24,11 @@ export interface FlowSeries {
   investment: number[]
   /** index of the period flows are discounted to (the project start); earlier ones are compounded forward */
   baseIndex?: number
+  /**
+   * Taxes and generated payroll per period for income × ki and expenses × ke (see taxScenario).
+   * Without it `expense` is taken to already include the taxes, which then just scale with the expenses.
+   */
+  taxes?: (ki: number, ke: number) => number[]
 }
 
 /** Changes relative to the base: income/expense/investment in %, rate in percentage points */
@@ -48,12 +53,17 @@ export const NO_CHANGE: Adjustment = { income: 0, expense: 0, investment: 0, rat
 
 const mult = (pct: number) => Math.max(0, 1 + pct / 100)
 
-export function seriesFromPeriods(periods: { income: number; expense: number; investment: number }[], baseIndex = 0): FlowSeries {
+export function seriesFromPeriods(
+  periods: { income: number; expense: number; investment: number }[],
+  baseIndex = 0,
+  taxes?: FlowSeries['taxes'],
+): FlowSeries {
   return {
     income: periods.map((p) => p.income),
     expense: periods.map((p) => p.expense),
     investment: periods.map((p) => p.investment),
     baseIndex,
+    taxes,
   }
 }
 
@@ -66,13 +76,14 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
   const kv = mult(adj.investment)
 
   const n = base.income.length
+  const tax = base.taxes?.(ki, ke)
   const flows: number[] = new Array(n)
   const discounted: number[] = new Array(n)
   let pvOperating = 0
   let pvInvest = 0
   for (let t = 0; t < n; t++) {
     const df = 1 / Math.pow(1 + r, t - (base.baseIndex ?? 0))
-    const op = base.income[t] * ki - base.expense[t] * ke
+    const op = base.income[t] * ki - base.expense[t] * ke - (tax?.[t] ?? 0)
     const inv = base.investment[t] * kv
     flows[t] = op - inv
     discounted[t] = flows[t] * df
@@ -93,28 +104,14 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
 /** NPV only: the fast path for simulation (no IRR) */
 function npvOnly(base: FlowSeries, annualRate: number, periodicity: Periodicity, ki: number, ke: number, kv: number): number {
   const r = periodRateFromAnnual(Math.max(-99, annualRate), periodicity)
+  const tax = base.taxes?.(ki, ke)
   let sum = 0
   let df = Math.pow(1 + r, base.baseIndex ?? 0)
   for (let t = 0; t < base.income.length; t++) {
-    sum += (base.income[t] * ki - base.expense[t] * ke - base.investment[t] * kv) * df
+    sum += (base.income[t] * ki - base.expense[t] * ke - (tax?.[t] ?? 0) - base.investment[t] * kv) * df
     df /= 1 + r
   }
   return sum
-}
-
-/** Present value of each flow component at the base rate */
-function presentValues(base: FlowSeries, annualRate: number, periodicity: Periodicity) {
-  const r = periodRateFromAnnual(annualRate, periodicity)
-  let income = 0
-  let expense = 0
-  let investment = 0
-  for (let t = 0; t < base.income.length; t++) {
-    const df = 1 / Math.pow(1 + r, t - (base.baseIndex ?? 0))
-    income += base.income[t] * df
-    expense += base.expense[t] * df
-    investment += base.investment[t] * df
-  }
-  return { income, expense, investment }
 }
 
 // ---------------------------------------------------------------- sensitivity
@@ -148,9 +145,7 @@ export interface SensitivityRow {
  */
 export function sensitivity(base: FlowSeries, annualRate: number, periodicity: Periodicity, deltaPct: number): SensitivityRow[] {
   const npv0 = evaluate(base, annualRate, periodicity).npv
-  const pv = presentValues(base, annualRate, periodicity)
-  // NPV is linear in income, expenses and investments: dNPV/dk = ±PV of the component
-  const slope: Record<Exclude<Factor, 'rate'>, number> = { income: pv.income, expense: -pv.expense, investment: -pv.investment }
+  const npvAt = (factor: Exclude<Factor, 'rate'>, pct: number) => evaluate(base, annualRate, periodicity, { ...NO_CHANGE, [factor]: pct }).npv
 
   const rows = FACTORS.map((factor): SensitivityRow => {
     let npvLow: number
@@ -164,17 +159,38 @@ export function sensitivity(base: FlowSeries, annualRate: number, periodicity: P
       const irrAnnual = evaluate(base, annualRate, periodicity).irr
       critical = irrAnnual === null || annualRate === 0 ? null : ((irrAnnual - annualRate) / annualRate) * 100
     } else {
-      const s = slope[factor]
-      npvLow = npv0 - (s * deltaPct) / 100
-      npvHigh = npv0 + (s * deltaPct) / 100
-      const x = Math.abs(s) < 1e-9 ? null : (-npv0 / s) * 100
-      // a factor cannot go negative: a decrease beyond 100 % is impossible
-      critical = x === null || x < -100 ? null : x
+      npvLow = npvAt(factor, -deltaPct)
+      npvHigh = npvAt(factor, deltaPct)
+      critical = breakEven((pct) => npvAt(factor, pct), npv0, npvHigh > npvLow)
     }
     const elasticity = Math.abs(npv0) < 1e-6 || deltaPct === 0 ? null : ((npvHigh - npvLow) / 2 / Math.abs(npv0)) * (100 / deltaPct)
     return { factor, npvLow, npvHigh, swing: Math.abs(npvHigh - npvLow), elasticity, critical }
   })
   return rows.sort((a, b) => b.swing - a.swing)
+}
+
+/**
+ * Change of a factor (%) at which NPV reaches zero, or null if there is none.
+ * NPV is monotonic in each factor but not linear once taxes are recomputed (profit tax only applies
+ * to a profit), so the point is found by bisection. A factor cannot drop below −100 %.
+ */
+function breakEven(npvAt: (pct: number) => number, npv0: number, increasing: boolean): number | null {
+  if (Math.abs(npv0) < 1e-6) return 0
+  // the direction that moves NPV towards zero
+  const down = (npv0 > 0) === increasing
+  let lo = 0
+  let hi = down ? -100 : 100
+  if (!down) {
+    while (Math.sign(npvAt(hi)) === Math.sign(npv0) && hi < 1e6) hi *= 2
+  }
+  if (Math.sign(npvAt(hi)) === Math.sign(npv0)) return null
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2
+    if (Math.sign(npvAt(mid)) === Math.sign(npv0)) lo = mid
+    else hi = mid
+    if (Math.abs(hi - lo) < 1e-7) break
+  }
+  return (lo + hi) / 2
 }
 
 // ---------------------------------------------------------------- scenarios
