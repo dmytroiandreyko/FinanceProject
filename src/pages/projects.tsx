@@ -802,6 +802,7 @@ function Overview({ a }: { a: ProjectAnalytics }) {
     <div className="space-y-6">
       {noInvest && <NoInvestmentNotice projectId={a.project.id} />}
       <IncomeGapNotice a={a} />
+      <ReliabilityNotice a={a} />
       {row && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className={`text-base font-semibold ${heading}`}>{t('period.for', { period: row.label })}</h2>
@@ -854,7 +855,9 @@ function Overview({ a }: { a: ProjectAnalytics }) {
             hint={
               s.irr === null
                 ? t('stat.irr.none')
-                : `${t('irr.monthly', { value: f.pct(monthlyRate(s.irr)) })} · ${t(s.irr >= a.project.discountRate ? 'stat.irr.above' : 'stat.irr.below')}`
+                : s.irr > IRR_UNREALISTIC
+                  ? `${t('irr.monthly', { value: f.pct(monthlyRate(s.irr)) })} · ${t('stat.irr.tooHigh')}`
+                  : `${t('irr.monthly', { value: f.pct(monthlyRate(s.irr)) })} · ${t(s.irr >= a.project.discountRate ? 'stat.irr.above' : 'stat.irr.below')}`
             }
             info={t('stat.irr.info')}
           />
@@ -1170,6 +1173,7 @@ function Risk({ a }: { a: ProjectAnalytics }) {
     <div className="space-y-6">
       {a.summary.totalInvestment === 0 && <NoInvestmentNotice projectId={p.id} />}
       <IncomeGapNotice a={a} />
+      <ReliabilityNotice a={a} />
       <RiskPanel
       // indicators always come from monthly flows, whatever grouping the page shows;
       // expenses are before taxes, which are recomputed for every scenario
@@ -1245,6 +1249,60 @@ function IncomeGapNotice({ a }: { a: ProjectAnalytics }) {
       <a href={`/projects/${a.project.id}?tab=operations`} className="font-medium underline underline-offset-2">
         {t('plan.gapLink')}
       </a>
+    </div>
+  )
+}
+
+/** IRR above this (% a year) is flagged: it almost always comes from missing start-up costs or a short forecast */
+const IRR_UNREALISTIC = 100
+/** a forecast shorter than this (months from the project start) makes payback indicators unreliable */
+const MIN_FORECAST_MONTHS = 12
+/** investments below this share of the money raised suggest start-up costs were not entered */
+const MIN_INVESTED_SHARE = 0.3
+
+/**
+ * Warns when the efficiency indicators rest on data that can't support them: little of the raised money
+ * is entered as investment, the forecast is too short, or IRR comes out implausibly high.
+ */
+function ReliabilityNotice({ a }: { a: ProjectAnalytics }) {
+  const f = fmt()
+  const { t } = f
+  const s = a.summary
+  if (s.totalInvestment === 0) return null
+  const c = a.project.currency
+  const raised = a.financing.reduce((sum, x) => sum + sourceAmount(x), 0)
+  const months = s.monthly.length - s.baseIndex
+  const issues: React.ReactNode[] = []
+  if (raised > 0 && s.totalInvestment < raised * MIN_INVESTED_SHARE) {
+    issues.push(
+      <>
+        {t('reliab.invest', { raised: f.money(raised, c), invested: f.money(s.totalInvestment, c) })}{' '}
+        <a href={`/projects/${a.project.id}?tab=funding`} className="font-medium underline underline-offset-2">
+          {t('reliab.investLink')}
+        </a>
+      </>,
+    )
+  }
+  if (months < MIN_FORECAST_MONTHS) {
+    issues.push(
+      <>
+        {t('reliab.short', { months: f.plural(months, 'MONTH') })}{' '}
+        <a href={`/projects/${a.project.id}?tab=operations`} className="font-medium underline underline-offset-2">
+          {t('reliab.shortLink')}
+        </a>
+      </>,
+    )
+  }
+  if (s.irr !== null && s.irr > IRR_UNREALISTIC) issues.push(t('reliab.irr', { irr: f.pct(s.irr) }))
+  if (issues.length === 0) return null
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+      <p className="font-medium">{t('reliab.title')}</p>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5">
+        {issues.map((x, i) => (
+          <li key={i}>{x}</li>
+        ))}
+      </ul>
     </div>
   )
 }
