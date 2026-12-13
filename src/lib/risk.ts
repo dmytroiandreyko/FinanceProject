@@ -13,7 +13,6 @@ import {
   annualize,
   discountedPayback,
   irr,
-  npv,
   periodRateFromAnnual,
   PERIODS_PER_YEAR,
   type Periodicity,
@@ -23,6 +22,8 @@ export interface FlowSeries {
   income: number[]
   expense: number[]
   investment: number[]
+  /** index of the period flows are discounted to (the project start); earlier ones are compounded forward */
+  baseIndex?: number
 }
 
 /** Changes relative to the base: income/expense/investment in %, rate in percentage points */
@@ -47,11 +48,12 @@ export const NO_CHANGE: Adjustment = { income: 0, expense: 0, investment: 0, rat
 
 const mult = (pct: number) => Math.max(0, 1 + pct / 100)
 
-export function seriesFromPeriods(periods: { income: number; expense: number; investment: number }[]): FlowSeries {
+export function seriesFromPeriods(periods: { income: number; expense: number; investment: number }[], baseIndex = 0): FlowSeries {
   return {
     income: periods.map((p) => p.income),
     expense: periods.map((p) => p.expense),
     investment: periods.map((p) => p.investment),
+    baseIndex,
   }
 }
 
@@ -69,7 +71,7 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
   let pvOperating = 0
   let pvInvest = 0
   for (let t = 0; t < n; t++) {
-    const df = 1 / Math.pow(1 + r, t)
+    const df = 1 / Math.pow(1 + r, t - (base.baseIndex ?? 0))
     const op = base.income[t] * ki - base.expense[t] * ke
     const inv = base.investment[t] * kv
     flows[t] = op - inv
@@ -80,7 +82,7 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
   const irrPeriod = pvInvest > 0 ? irr(flows) : null
   const dpp = discountedPayback(discounted)
   return {
-    npv: npv(r, flows),
+    npv: discounted.reduce((s, v) => s + v, 0),
     irr: irrPeriod === null ? null : annualize(irrPeriod, periodicity) * 100,
     pi: pvInvest > 0 ? pvOperating / pvInvest : null,
     dppYears: dpp === null ? null : dpp / PERIODS_PER_YEAR[periodicity],
@@ -92,7 +94,7 @@ export function evaluate(base: FlowSeries, annualRate: number, periodicity: Peri
 function npvOnly(base: FlowSeries, annualRate: number, periodicity: Periodicity, ki: number, ke: number, kv: number): number {
   const r = periodRateFromAnnual(Math.max(-99, annualRate), periodicity)
   let sum = 0
-  let df = 1
+  let df = Math.pow(1 + r, base.baseIndex ?? 0)
   for (let t = 0; t < base.income.length; t++) {
     sum += (base.income[t] * ki - base.expense[t] * ke - base.investment[t] * kv) * df
     df /= 1 + r
@@ -107,7 +109,7 @@ function presentValues(base: FlowSeries, annualRate: number, periodicity: Period
   let expense = 0
   let investment = 0
   for (let t = 0; t < base.income.length; t++) {
-    const df = 1 / Math.pow(1 + r, t)
+    const df = 1 / Math.pow(1 + r, t - (base.baseIndex ?? 0))
     income += base.income[t] * df
     expense += base.expense[t] * df
     investment += base.investment[t] * df

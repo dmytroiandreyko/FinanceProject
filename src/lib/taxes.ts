@@ -42,11 +42,16 @@ export const RATES = {
   militaryFixedOfMinWage: 0.1,
 }
 
-/** Bases for a year; years outside the table use the nearest known year */
-export function basesFor(year: number) {
+/**
+ * Bases for a year in the project currency; years outside the table use the nearest known year.
+ * uahPerUnit is the UAH price of one unit of the project currency (1 for UAH projects):
+ * the statutory bases are set in hryvnias, so a USD project pays ЄСВ of 22 % × 8 647 UAH, not × 8 647 USD.
+ */
+export function basesFor(year: number, uahPerUnit = 1) {
   const years = Object.keys(TAX_BASES).map(Number)
   const nearest = years.reduce((a, b) => (Math.abs(b - year) < Math.abs(a - year) ? b : a))
-  return TAX_BASES[nearest]
+  const { minWage, subsistence } = TAX_BASES[nearest]
+  return { minWage: minWage / uahPerUnit, subsistence: subsistence / uahPerUnit }
 }
 
 export interface TaxEmployee {
@@ -67,6 +72,8 @@ export interface TaxInput {
   payrollInOps: boolean
   /** salary growth factor for a month (inflation indexing); 1 if omitted */
   salaryIndex?: (month: Date) => number
+  /** UAH per unit of the project currency, for the hryvnia-denominated fixed taxes; 1 if omitted */
+  uahPerUnit?: number
 }
 
 export interface TaxLine {
@@ -81,8 +88,8 @@ const monthKey = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth()
 const fromKey = (k: number) => new Date(Date.UTC(Math.floor(k / 12), k % 12, 1))
 
 /** Employer's monthly ЄСВ for one person: 22 % of the salary, at least of the minimum wage, at most of 20 minimum wages */
-export function staffEsv(salary: number, year: number) {
-  const { minWage } = basesFor(year)
+export function staffEsv(salary: number, year: number, uahPerUnit = 1) {
+  const { minWage } = basesFor(year, uahPerUnit)
   return round(RATES.esv * Math.min(Math.max(salary, minWage), RATES.esvMaxBases * minWage))
 }
 
@@ -90,7 +97,7 @@ export function staffEsv(salary: number, year: number) {
 export const netSalary = (salary: number) => round(salary * (1 - RATES.pit - RATES.militaryStaff))
 
 /** Monthly tax and payroll lines for the whole project horizon */
-export function computeTaxes({ regime, start, operations, employees, payrollInOps, salaryIndex }: TaxInput): TaxLine[] {
+export function computeTaxes({ regime, start, operations, employees, payrollInOps, salaryIndex, uahPerUnit = 1 }: TaxInput): TaxLine[] {
   if (regime === 'NONE' && employees.length === 0) return []
   const income = new Map<number, number>()
   const expense = new Map<number, number>()
@@ -121,7 +128,7 @@ export function computeTaxes({ regime, start, operations, employees, payrollInOp
       ytdProfit = 0
       ytdTaxed = 0
     }
-    const { minWage, subsistence } = basesFor(y)
+    const { minWage, subsistence } = basesFor(y, uahPerUnit)
     const monthEnd = fromKey(k + 1).getTime() - 1
 
     // payroll
@@ -132,7 +139,7 @@ export function computeTaxes({ regime, start, operations, employees, payrollInOp
       if (e.startDate.getTime() > monthEnd || (e.endDate && e.endDate.getTime() < month.getTime())) continue
       const salary = e.salary * grow
       payroll += salary * e.count
-      esvStaff += staffEsv(salary, y) * e.count
+      esvStaff += staffEsv(salary, y, uahPerUnit) * e.count
     }
     if (!payrollInOps) push(k, 'SALARY', payroll)
     push(k, 'ESV_STAFF', esvStaff)

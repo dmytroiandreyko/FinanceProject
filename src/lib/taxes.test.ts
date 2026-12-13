@@ -73,3 +73,24 @@ describe('computeTaxes', () => {
     expect(sum(lines, 'ESV_STAFF')).toBe(6600)
   })
 })
+
+describe('project currency', () => {
+  it('фіксовані податки в гривнях перераховуються у валюту проєкту', () => {
+    const op = [{ date: d('2026-03-10'), type: 'INCOME' as const, amount: 1000 }]
+    const uah = computeTaxes(base({ regime: 'FOP2', operations: op }))
+    const usd = computeTaxes(base({ regime: 'FOP2', operations: op, uahPerUnit: 40 }))
+    expect(sum(usd, 'ESV_SELF')).toBeCloseTo(sum(uah, 'ESV_SELF') / 40, 1)
+    expect(sum(usd, 'SINGLE')).toBeCloseTo(sum(uah, 'SINGLE') / 40, 1)
+  })
+  it('відсоткові податки від доходу не змінюються', () => {
+    const op = [{ date: d('2026-03-10'), type: 'INCOME' as const, amount: 1000 }]
+    const usd = computeTaxes(base({ regime: 'FOP3', operations: op, uahPerUnit: 40 }))
+    expect(sum(usd, 'SINGLE')).toBe(50)
+  })
+  it('ЄСВ за працівника рахується від мінімалки в гривнях', () => {
+    // salary 500 USD = 20 000 UAH > minimum wage, so it is 22 % of the salary
+    expect(staffEsv(500, 2026, 40)).toBe(110)
+    // salary 100 USD = 4 000 UAH < 8 647 UAH: the minimum applies, 0.22 × 8 647 / 40
+    expect(staffEsv(100, 2026, 40)).toBeCloseTo(47.56, 2)
+  })
+})

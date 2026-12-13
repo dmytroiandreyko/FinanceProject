@@ -16,6 +16,7 @@ import { categoryMonths, type CategoryMonths } from '../lib/plan-fact.ts'
 import { computeTaxes, lineDate, type TaxKind, type TaxRegime } from '../lib/taxes.ts'
 import { ctx } from './context.ts'
 import { db } from './db.ts'
+import { getUahRate } from './nbu.ts'
 import { t } from './i18n.ts'
 
 export interface ProjectAnalytics {
@@ -76,6 +77,23 @@ export interface ProjectAnalytics {
     payrollInOps: boolean
     employees: { id: string; role: string; count: number; salary: number; startDate: string; endDate: string | null }[]
     lines: { month: string; kind: TaxKind; amount: number }[]
+    /** UAH per unit of the project currency used for the hryvnia-denominated taxes; null if unknown (taxes then use 1:1) */
+    uahPerUnit: number | null
+  }
+}
+
+/**
+ * UAH price of one unit of the project currency for the fixed taxes: today's NBU rate,
+ * or, if the NBU is unreachable, the latest rate stored on a hryvnia operation of the project.
+ */
+async function uahRateFor(currency: 'UAH' | 'USD' | 'EUR', ops: { currency: string; exchangeRate: unknown; date: Date }[]): Promise<number | null> {
+  if (currency === 'UAH') return 1
+  try {
+    return await getUahRate(currency, new Date())
+  } catch {
+    // ops are sorted newest first; exchangeRate converts UAH to the project currency
+    const uah = ops.find((o) => o.currency === 'UAH' && Number(o.exchangeRate) > 0)
+    return uah ? 1 / Number(uah.exchangeRate) : null
   }
 }
 
@@ -115,10 +133,16 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
   // indexing: entered income/expenses and salaries are in start-date prices and grow with inflation;
   // investments and Financing-generated payments (loan schedules, contracts) stay as entered
   const indexed = inflation !== null && inflation > 0 && project.indexOps
-  const grow = (d: Date) => (indexed ? inflationFactor(start, d, inflation) : 1)
+  // only forecasts grow: anything up to today is a real amount already paid in today's or earlier money.
+  // Prices are counted from the later of the project start and the current month, so changing the inflation
+  // setting never alters past figures (and the plan vs actual comparison of them)
+  const now = new Date()
+  const priceBase = new Date(Math.max(project.startDate.getTime(), Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)))
+  const grow = (d: Date) => (indexed && d > now ? inflationFactor(priceBase, d, inflation) : 1)
   const amountOf = (o: (typeof project.operations)[number]) =>
     Number(o.amountBase) * (o.type !== 'INVESTMENT' && !o.itemId ? grow(o.date) : 1)
   const baseOps = project.operations.map((o) => ({ date: o.date, type: o.type, amount: amountOf(o) }))
+  const uahPerUnit = await uahRateFor(project.currency, project.operations)
   const employees = project.employees.map((e) => ({ ...e, salary: Number(e.salary) }))
   // taxes and payroll are derived from the operations on every load, so they always follow the income
   const taxLines = computeTaxes({
@@ -127,11 +151,12 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
     operations: baseOps,
     employees,
     payrollInOps: project.payrollInOps,
-    salaryIndex: indexed ? grow : undefined,
+    salaryIndex: indexed ? (month) => grow(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0))) : undefined,
+    uahPerUnit: uahPerUnit ?? 1,
   })
   const allOps = [...baseOps, ...taxLines.map((l) => ({ date: lineDate(l), type: 'EXPENSE' as const, amount: l.amount }))]
   const step = periodicity ?? project.periodicity
-  const summary = analyze(allOps, { start, periodicity: step, annualDiscountRate: discountRate, locale })
+  const summary = analyze(allOps, { start, periodicity: step, annualDiscountRate: discountRate, locale, valuationDate: project.startDate })
 
   const selectedIndex = at !== undefined && at !== null && Number.isInteger(at) && at >= 0 && at < summary.periods.length ? at : null
   const inSelected = (d: Date) => selectedIndex === null || periodIndex(start, d, step) === selectedIndex
@@ -198,7 +223,6 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
       })),
     ),
     todayIndex: (() => {
-      const now = new Date()
       if (now < start) return null
       const i = periodIndex(start, now, periodicity ?? project.periodicity)
       return i < summary.periods.length ? i : null
@@ -247,6 +271,7 @@ export async function loadProjectAnalytics(projectId: string, periodicity?: Peri
         endDate: e.endDate ? e.endDate.toISOString().slice(0, 10) : null,
       })),
       lines: taxLines.map((l) => ({ month: l.month.toISOString().slice(0, 10), kind: l.kind, amount: l.amount })),
+      uahPerUnit,
     },
   }
 }

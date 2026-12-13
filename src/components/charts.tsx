@@ -274,62 +274,6 @@ export function CategoryChart({
 
 // ---------------------------------------------------------------- risk analysis
 
-export type TornadoRow = { name: string; npvLow: number; npvHigh: number }
-
-/**
- * Tornado chart: for each factor, the NPV deviation from the base value
- * when the factor decreases (−Δ) or increases (+Δ). The axis is labeled with absolute NPV.
- */
-export function TornadoChart({ rows, baseNpv, delta, currency }: { rows: TornadoRow[]; baseNpv: number; delta: number; currency: string }) {
-  const C = usePalette()
-  const { t } = useI18n()
-  const { compact, nf } = useNumberFormats()
-  const tick = { fill: C.axis, fontSize: 12 }
-  const lowName = `${t('risk.sens.decrease')} ${delta} %`
-  const highName = `${t('risk.sens.increase')} ${delta} %`
-  const data = rows.map((r) => ({ ...r, low: r.npvLow - baseNpv, high: r.npvHigh - baseNpv }))
-  return (
-    <ResponsiveContainer width="100%" height={rows.length * 52 + 70}>
-      <BarChart data={data} layout="vertical" stackOffset="sign" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
-        <CartesianGrid horizontal={false} stroke={C.grid} />
-        <XAxis type="number" tick={tick} tickLine={false} axisLine={false} tickFormatter={(v) => compact.format(baseNpv + v)} />
-        <YAxis type="category" dataKey="name" tick={tick} tickLine={false} axisLine={false} width={150} />
-        <ReferenceLine x={0} stroke={C.zero} strokeDasharray="4 4" />
-        <Tooltip
-          cursor={{ fill: C.cursor }}
-          content={({ active, payload }) => {
-            const row = payload?.[0]?.payload as (typeof data)[number] | undefined
-            if (!active || !row) return null
-            return (
-              <div className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
-                <div className="mb-1 font-medium text-slate-900 dark:text-slate-100">{row.name}</div>
-                {[
-                  [lowName, row.npvLow, C.expense],
-                  [highName, row.npvHigh, C.income],
-                ].map(([name, v, color]) => (
-                  <div key={name as string} className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                    <span className="inline-block h-2 w-2 rounded-full" style={{ background: color as string }} />
-                    <span>{name}: NPV</span>
-                    <span className="ml-auto pl-3 font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                      {nf.format(v as number)} {currency}
-                    </span>
-                  </div>
-                ))}
-                <div className="mt-1 text-slate-500 dark:text-slate-400">
-                  {t('risk.sens.baseNpv')}: {nf.format(baseNpv)} {currency}
-                </div>
-              </div>
-            )
-          }}
-        />
-        <Legend formatter={legendFmt} iconType="circle" iconSize={8} />
-        <Bar dataKey="low" name={lowName} stackId="npv" fill={C.expense} radius={4} maxBarSize={22} />
-        <Bar dataKey="high" name={highName} stackId="npv" fill={C.income} radius={4} maxBarSize={22} />
-      </BarChart>
-    </ResponsiveContainer>
-  )
-}
-
 /** Histogram of the NPV distribution from the Monte Carlo simulation */
 export function NpvHistogram({ bins, total, currency }: { bins: { x0: number; x1: number; count: number }[]; total: number; currency: string }) {
   const C = usePalette()

@@ -2,18 +2,19 @@
 
 import { useMemo, useState } from 'react'
 import type { DictKey } from '../i18n/index.ts'
-import type { Periodicity } from '../lib/finance.ts'
+import { monthlyRate, type Periodicity } from '../lib/finance.ts'
 import {
   evaluate,
+  FACTORS,
   monteCarlo,
   scenarioAnalysis,
   sensitivity,
   seriesFromPeriods,
   type Adjustment,
-  type Factor,
   type Scenario,
+  type SensitivityRow,
 } from '../lib/risk.ts'
-import { NpvHistogram, TornadoChart } from './charts.tsx'
+import { NpvHistogram } from './charts.tsx'
 import { useI18n } from './i18n.tsx'
 import { Card, Stat } from './ui.tsx'
 
@@ -65,29 +66,6 @@ function NumInput({
   )
 }
 
-function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-slate-300 bg-surface p-0.5 dark:border-slate-700 dark:bg-slate-900">
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={`rounded-full px-3 py-1 text-sm font-medium transition ${
-            o.value === value
-              ? 'bg-indigo-600 text-white dark:bg-indigo-400 dark:text-slate-950'
-              : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 const DEFAULT_SCENARIOS: Scenario[] = [
   { key: 'pessimistic', probability: 25, adj: { income: -20, expense: 10, investment: 10, rate: 2 } },
   { key: 'base', probability: 50, adj: { income: 0, expense: 0, investment: 0, rate: 0 } },
@@ -103,20 +81,22 @@ const ADJ_FIELDS: { key: keyof Adjustment; label: DictKey }[] = [
 
 export function RiskPanel({
   periods,
+  baseIndex,
   discountRate,
   periodicity,
   currency,
 }: {
   periods: PeriodInput[]
+  /** index of the project start month in `periods` */
+  baseIndex: number
   discountRate: number
   periodicity: Periodicity
   currency: string
 }) {
   const f = useI18n()
   const { t } = f
-  const base = useMemo(() => seriesFromPeriods(periods), [periods])
+  const base = useMemo(() => seriesFromPeriods(periods, baseIndex), [periods, baseIndex])
   const baseMetrics = useMemo(() => evaluate(base, discountRate, periodicity), [base, discountRate, periodicity])
-  const factorName = (k: Factor) => t(`risk.factor.${k}`)
 
   // ---- scenarios
   const [scenarios, setScenarios] = useState(DEFAULT_SCENARIOS)
@@ -125,9 +105,8 @@ export function RiskPanel({
     setScenarios((s) => s.map((x, j) => (j === i ? { ...x, adj: { ...x.adj, [key]: v } } : x)))
   const setProb = (i: number, v: number) => setScenarios((s) => s.map((x, j) => (j === i ? { ...x, probability: v } : x)))
 
-  // ---- sensitivity
-  const [delta, setDelta] = useState(20)
-  const sens = useMemo(() => sensitivity(base, discountRate, periodicity, delta), [base, discountRate, periodicity, delta])
+  // ---- safety margin: how far each factor may go wrong before NPV reaches zero
+  const sens = useMemo(() => sensitivity(base, discountRate, periodicity, 20), [base, discountRate, periodicity])
 
   // ---- Monte Carlo
   const [mcp, setMcp] = useState({ iterations: 5000, sdIncome: 15, sdExpense: 10, sdInvestment: 10, sdRate: 2, seed: 20261201 })
@@ -135,7 +114,6 @@ export function RiskPanel({
   const mcTone = mc.probPositive >= 80 ? 'good' : mc.probPositive < 50 ? 'bad' : 'neutral'
 
   const npvTone = (v: number) => (v >= 0 ? '' : 'text-red-700 dark:text-red-400')
-  const signed = (v: number) => `${v > 0 ? '+' : ''}${f.num(v)}`
 
   return (
     <div className="space-y-6">
@@ -210,6 +188,7 @@ export function RiskPanel({
                 {scen.rows.map((r) => (
                   <td key={r.key} className="text-right">
                     {f.pct(r.metrics.irr)}
+                    {r.metrics.irr !== null && <div className={`text-xs ${muted}`}>{t('irr.monthly', { value: f.pct(monthlyRate(r.metrics.irr)) })}</div>}
                   </td>
                 ))}
               </tr>
@@ -266,62 +245,8 @@ export function RiskPanel({
         </div>
       </Card>
 
-      {/* ------------------------------------------------ sensitivity */}
-      <Card
-        title={t('risk.sens.title')}
-        actions={
-          <Segmented
-            label={t('risk.sens.delta')}
-            value={delta}
-            onChange={setDelta}
-            options={[10, 20, 30].map((d) => ({ value: d, label: `±${d} %` }))}
-          />
-        }
-      >
-        <p className={`mb-4 text-sm ${muted}`}>{t('risk.sens.text', { delta })}</p>
-        <TornadoChart
-          rows={sens.map((r) => ({ name: factorName(r.factor), npvLow: r.npvLow, npvHigh: r.npvHigh }))}
-          baseNpv={baseMetrics.npv}
-          delta={delta}
-          currency={currency}
-        />
-        <div className="-mx-5 -mb-5 mt-4 overflow-x-auto">
-          <table className="table tabular-nums">
-            <thead>
-              <tr>
-                <th>{t('risk.sens.factor')}</th>
-                <th className="text-right">NPV −{delta} %</th>
-                <th className="text-right">NPV +{delta} %</th>
-                <th className="text-right">{t('risk.sens.elasticity')}</th>
-                <th className="text-right">{t('risk.sens.critical')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sens.map((r) => (
-                <tr key={r.factor}>
-                  <td>{factorName(r.factor)}</td>
-                  <td className={`text-right ${npvTone(r.npvLow)}`}>{f.money(r.npvLow, currency)}</td>
-                  <td className={`text-right ${npvTone(r.npvHigh)}`}>{f.money(r.npvHigh, currency)}</td>
-                  <td className="text-right">{r.elasticity === null ? '—' : f.num(r.elasticity, 2)}</td>
-                  <td className="text-right">
-                    {r.critical === null ? (
-                      <span className={muted}>{t('risk.sens.noCritical')}</span>
-                    ) : (
-                      <>
-                        {signed(r.critical)} %
-                        {r.factor === 'rate' && (
-                          <div className={`text-xs ${muted}`}>{t('risk.sens.criticalRate', { rate: f.num(discountRate * (1 + r.critical / 100)) })}</div>
-                        )}
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className={`px-5 py-3 text-xs ${muted}`}>{t('risk.sens.note')}</p>
-        </div>
-      </Card>
+      {/* ------------------------------------------------ safety margin */}
+      <SafetyMargin rows={sens} npv={baseMetrics.npv} irr={baseMetrics.irr} discountRate={discountRate} />
 
       {/* ------------------------------------------------ Monte Carlo */}
       <Card
@@ -399,5 +324,71 @@ export function RiskPanel({
         <p className={`mt-3 text-xs ${muted}`}>{t('risk.mc.note', { n: f.num(mc.iterations, 0) })}</p>
       </Card>
     </div>
+  )
+}
+
+/** Bar colour by margin: under 10 % is fragile, under 25 % is thin */
+const marginTone = (pct: number) => (pct < 10 ? 'bg-red-500' : pct < 25 ? 'bg-amber-500' : 'bg-emerald-500')
+
+/**
+ * Safety margin: for each factor, how much worse it may turn out before the project stops paying off
+ * (NPV = 0). Built on the break-even changes of the one-factor sensitivity analysis.
+ */
+function SafetyMargin({ rows, npv, irr, discountRate }: { rows: SensitivityRow[]; npv: number; irr: number | null; discountRate: number }) {
+  const f = useI18n()
+  const { t } = f
+  const profitable = npv >= 0
+  const pct = (v: number) => f.num(Math.abs(v), 0)
+
+  const items = rows
+    .slice()
+    .sort((a, b) => FACTORS.indexOf(a.factor) - FACTORS.indexOf(b.factor))
+    .map((r) => {
+      // margin in %, null: the factor alone can never turn the result around
+      const margin = r.critical === null ? null : Math.abs(r.critical)
+      let text: string
+      if (r.factor === 'rate') {
+        if (irr === null) text = t(profitable ? 'risk.margin.rateAny' : 'risk.margin.rateNever')
+        else text = t(profitable ? 'risk.margin.rateUp' : 'risk.margin.rateDown', { from: f.num(discountRate), to: f.num(irr), monthly: f.pct(monthlyRate(irr)) })
+      } else if (margin === null) {
+        text = t(profitable ? 'risk.margin.always' : 'risk.margin.never', { factor: t(`risk.factor.${r.factor}`) })
+      } else {
+        text = t(`risk.margin.${profitable ? 'ok' : 'need'}.${r.factor}` as DictKey, { pct: pct(margin) })
+      }
+      return { factor: r.factor, margin, text }
+    })
+
+  // the weakest spot among the money factors
+  const weakest = profitable
+    ? items.filter((i) => i.factor !== 'rate' && i.margin !== null).sort((a, b) => a.margin! - b.margin!)[0]
+    : undefined
+
+  return (
+    <Card title={t('risk.margin.title')}>
+      <p className={`mb-4 text-sm ${muted}`}>{t(profitable ? 'risk.margin.text' : 'risk.margin.textLoss')}</p>
+      <ul className="space-y-4">
+        {items.map((i) => (
+          <li key={i.factor}>
+            <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+              <span className="font-medium text-slate-900 dark:text-slate-100">{t(`risk.factor.${i.factor}`)}</span>
+              <span className="text-slate-700 dark:text-slate-300">{i.text}</span>
+            </div>
+            {profitable && (
+              <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  className={`h-full rounded-full ${i.margin === null ? 'bg-emerald-500' : marginTone(i.margin)}`}
+                  style={{ width: `${i.margin === null ? 100 : Math.max(2, Math.min(100, i.margin))}%` }}
+                />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {weakest && (
+        <p className="mt-5 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+          {t('risk.margin.weakest', { factor: t(`risk.factor.${weakest.factor}`).toLowerCase(), pct: pct(weakest.margin!) })}
+        </p>
+      )}
+    </Card>
   )
 }

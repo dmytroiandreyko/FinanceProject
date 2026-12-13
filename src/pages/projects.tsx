@@ -27,7 +27,7 @@ import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui.tsx'
 import { Switch } from '../components/ui/switch.tsx'
 import type { DictKey } from '../i18n/index.ts'
 import { categoryLabel, sortCategories, visibleCategoriesWhere } from '../lib/category.ts'
-import type { Periodicity } from '../lib/finance.ts'
+import { monthlyRate, type Periodicity } from '../lib/finance.ts'
 import { isSource, itemSchedule, monthlyDepreciation, sourceAmount, upfrontNeed } from '../lib/financing.ts'
 import { comparePlanFact, monthKey, type CategoryMonths } from '../lib/plan-fact.ts'
 import { periodicitySchema } from '../lib/schemas.ts'
@@ -851,7 +851,11 @@ function Overview({ a }: { a: ProjectAnalytics }) {
             label="IRR"
             value={f.pct(s.irr)}
             tone={tone(s.irr, (x) => x >= a.project.discountRate)}
-            hint={t(s.irr === null ? 'stat.irr.none' : s.irr >= a.project.discountRate ? 'stat.irr.above' : 'stat.irr.below')}
+            hint={
+              s.irr === null
+                ? t('stat.irr.none')
+                : `${t('irr.monthly', { value: f.pct(monthlyRate(s.irr)) })} · ${t(s.irr >= a.project.discountRate ? 'stat.irr.above' : 'stat.irr.below')}`
+            }
             info={t('stat.irr.info')}
           />
           <Stat
@@ -1167,9 +1171,11 @@ function Risk({ a }: { a: ProjectAnalytics }) {
       {a.summary.totalInvestment === 0 && <NoInvestmentNotice projectId={p.id} />}
       <IncomeGapNotice a={a} />
       <RiskPanel
-      periods={a.summary.periods.map(({ income, expense, investment }) => ({ income, expense, investment }))}
+      // indicators always come from monthly flows, whatever grouping the page shows
+      periods={a.summary.monthly.map(({ income, expense, investment }) => ({ income, expense, investment }))}
+      baseIndex={a.summary.baseIndex}
       discountRate={p.discountRate}
-      periodicity={p.periodicity}
+      periodicity="MONTH"
       currency={p.currency}
       />
     </div>
@@ -1709,7 +1715,7 @@ function Taxes({ a, isOwner, editId }: { a: ProjectAnalytics; isOwner: boolean; 
   const p = a.project
   const c = p.currency
   const base = `/projects/${p.id}?tab=taxes`
-  const { regime, payrollInOps, employees, lines } = a.taxes
+  const { regime, payrollInOps, employees, lines, uahPerUnit } = a.taxes
   const editing = editId ? employees.find((e) => e.id === editId) : undefined
 
   const isTax = (k: TaxKind) => k !== 'SALARY'
@@ -1766,6 +1772,11 @@ function Taxes({ a, isOwner, editId }: { a: ProjectAnalytics; isOwner: boolean; 
           >
             <p className={`text-sm leading-relaxed ${muted}`}>{t(`tax.regime.${regime}.how` as DictKey)}</p>
             {regime === 'FOP1' && employees.length > 0 && <p className="mt-2 text-sm text-peach-700 dark:text-peach-300">{t('tax.fop1Staff')}</p>}
+            {c !== 'UAH' && (
+              <p className={`mt-2 text-sm ${uahPerUnit === null ? 'text-peach-700 dark:text-peach-300' : muted}`}>
+                {uahPerUnit === null ? t('tax.fxMissing') : t('tax.fx', { cc: c, rate: f.money(uahPerUnit, 'UAH') })}
+              </p>
+            )}
           </Card>
 
           <Card title={t('tax.emp.title')}>
@@ -1779,7 +1790,7 @@ function Taxes({ a, isOwner, editId }: { a: ProjectAnalytics; isOwner: boolean; 
             ) : (
               <ul className="-my-3 divide-y divide-slate-200 text-sm dark:divide-slate-800">
                 {employees.map((e) => {
-                  const esv = staffEsv(e.salary, year)
+                  const esv = staffEsv(e.salary, year, uahPerUnit ?? 1)
                   return (
                     <li
                       key={e.id}

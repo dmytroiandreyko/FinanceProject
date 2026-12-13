@@ -48,13 +48,23 @@ export interface FinancialSummary {
   /** IRR, % per year */
   irr: number | null
   pi: number | null
-  /** discounted payback period, in periods */
+  /** discounted payback period, in display periods */
   dppPeriods: number | null
   /** discounted payback period, in years */
   dppYears: number | null
   roi: number | null
+  /** discount rate per display period */
   periodRate: number
+  /** display rows (months, quarters or years) */
   periods: PeriodRow[]
+  /**
+   * Monthly rows the indicators are computed from. Grouping changes only how the results are shown:
+   * NPV, IRR, PI and DPP are the same whether the table is by month, quarter or year
+   * (aggregating first would treat a whole year's flows as if they all happened on its first day).
+   */
+  monthly: PeriodRow[]
+  /** index in `monthly` of the month the flows are valued at (the project start) */
+  baseIndex: number
 }
 
 export const PERIODS_PER_YEAR: Record<Periodicity, number> = {
@@ -76,6 +86,14 @@ export function periodRateFromAnnual(annualPercent: number, periodicity: Periodi
   return Math.pow(1 + annualPercent / 100, 1 / PERIODS_PER_YEAR[periodicity]) - 1
 }
 
+/**
+ * Annual rate (%) → the equivalent monthly rate (%), compounded: (1 + a)^(1/12) − 1.
+ * Shown next to IRR: a quick payback makes the annual figure huge (18.55 % a month is 670 % a year).
+ */
+export function monthlyRate(annualPercent: number): number {
+  return periodRateFromAnnual(annualPercent, 'MONTH') * 100
+}
+
 /** Fisher equation: real rate (%) from a nominal rate and inflation, both % per year */
 export function realRate(nominalPercent: number, inflationPercent: number): number {
   return ((1 + nominalPercent / 100) / (1 + inflationPercent / 100) - 1) * 100
@@ -87,15 +105,26 @@ export function inflationFactor(start: Date, date: Date, annualPercent: number):
   return Math.pow(1 + annualPercent / 100, Math.max(0, months) / 12)
 }
 
-/** Period index of an operation relative to the start date (operations before the start → period 0) */
+/**
+ * First day of the calendar period containing the date: the month, the quarter (Jan/Apr/Jul/Oct) or the year.
+ * Periods are always calendar ones, so "Q3" holds July–September whatever day the project starts on.
+ */
+export function periodAnchor(date: Date, periodicity: Periodicity): Date {
+  const m = date.getUTCMonth()
+  const month = periodicity === 'YEAR' ? 0 : periodicity === 'QUARTER' ? m - (m % 3) : m
+  return new Date(Date.UTC(date.getUTCFullYear(), month, 1))
+}
+
+/** Period index of an operation relative to the start date's calendar period (operations before the start → period 0) */
 export function periodIndex(start: Date, date: Date, periodicity: Periodicity): number {
-  const months =
-    (date.getUTCFullYear() - start.getUTCFullYear()) * 12 + (date.getUTCMonth() - start.getUTCMonth())
+  const a = periodAnchor(start, periodicity)
+  const months = (date.getUTCFullYear() - a.getUTCFullYear()) * 12 + (date.getUTCMonth() - a.getUTCMonth())
   return Math.max(0, Math.floor(months / MONTHS_PER_PERIOD[periodicity]))
 }
 
 export function periodLabel(start: Date, index: number, periodicity: Periodicity, locale: 'uk' | 'en' = 'uk'): string {
-  const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + index * MONTHS_PER_PERIOD[periodicity], 1))
+  const a = periodAnchor(start, periodicity)
+  const d = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + index * MONTHS_PER_PERIOD[periodicity], 1))
   const y = d.getUTCFullYear()
   const m = d.getUTCMonth()
   if (periodicity === 'YEAR') return String(y)
@@ -192,6 +221,7 @@ export function buildPeriods(
   periodicity: Periodicity,
   periodRate: number,
   locale: 'uk' | 'en' = 'uk',
+  baseIndex = 0,
 ): PeriodRow[] {
   const count = items.reduce((max, it) => Math.max(max, periodIndex(start, it.date, periodicity) + 1), 1)
   const rows: PeriodRow[] = Array.from({ length: count }, (_, i) => ({
@@ -201,7 +231,7 @@ export function buildPeriods(
     expense: 0,
     investment: 0,
     net: 0,
-    discountFactor: 1 / Math.pow(1 + periodRate, i),
+    discountFactor: 1 / Math.pow(1 + periodRate, i - baseIndex),
     discounted: 0,
     cumulative: 0,
     cumulativeDiscounted: 0,
@@ -250,11 +280,11 @@ export function inflationSummary(
   s: FinancialSummary,
   opts: { rate: number; indexed: boolean; annualDiscountRate: number; periodicity: Periodicity },
 ): InflationSummary {
-  const pr = periodRateFromAnnual(opts.rate, opts.periodicity)
+  const pr = periodRateFromAnnual(opts.rate, 'MONTH')
   let realProfit = 0
   let realNet = 0
-  s.periods.forEach((p, t) => {
-    const d = Math.pow(1 + pr, t)
+  s.monthly.forEach((p, i) => {
+    const d = Math.pow(1 + pr, i - s.baseIndex)
     realProfit += (p.income - p.expense) / d
     realNet += p.net / d
   })
@@ -270,27 +300,82 @@ export function inflationSummary(
 
 export function analyze(
   items: FlowItem[],
-  opts: { start: Date; periodicity: Periodicity; annualDiscountRate: number; locale?: 'uk' | 'en' },
+  opts: {
+    start: Date
+    periodicity: Periodicity
+    annualDiscountRate: number
+    locale?: 'uk' | 'en'
+    /**
+     * Date the flows are valued at (the project start). Operations entered before it are compounded forward
+     * instead of moving t = 0, so an early operation doesn't shift the discounting of all the others.
+     */
+    valuationDate?: Date
+  },
 ): FinancialSummary {
-  const periodRate = periodRateFromAnnual(opts.annualDiscountRate, opts.periodicity)
-  const periods = buildPeriods(items, opts.start, opts.periodicity, periodRate, opts.locale)
+  const monthRate = periodRateFromAnnual(opts.annualDiscountRate, 'MONTH')
+  const baseIndex = opts.valuationDate ? periodIndex(opts.start, opts.valuationDate, 'MONTH') : 0
+  const monthly = buildPeriods(items, opts.start, 'MONTH', monthRate, opts.locale, baseIndex)
 
-  const totalIncome = periods.reduce((s, p) => s + p.income, 0)
-  const totalExpense = periods.reduce((s, p) => s + p.expense, 0)
-  const totalInvestment = periods.reduce((s, p) => s + p.investment, 0)
+  const step = MONTHS_PER_PERIOD[opts.periodicity]
+  const periodRate = periodRateFromAnnual(opts.annualDiscountRate, opts.periodicity)
+  let periods = monthly
+  if (step > 1) {
+    // display rows: sums of the months, discounted month by month
+    const first = periodAnchor(opts.start, 'MONTH')
+    const anchor = periodAnchor(opts.start, opts.periodicity)
+    const lead = (first.getUTCFullYear() - anchor.getUTCFullYear()) * 12 + first.getUTCMonth() - anchor.getUTCMonth()
+    const count = Math.floor((lead + monthly.length - 1) / step) + 1
+    periods = Array.from({ length: count }, (_, i) => ({
+      index: i,
+      label: periodLabel(opts.start, i, opts.periodicity, opts.locale),
+      income: 0,
+      expense: 0,
+      investment: 0,
+      net: 0,
+      // factor at the start of the period; the discounted sum uses each month's own factor
+      discountFactor: 1 / Math.pow(1 + monthRate, i * step - lead - baseIndex),
+      discounted: 0,
+      cumulative: 0,
+      cumulativeDiscounted: 0,
+    }))
+    for (const m of monthly) {
+      const row = periods[Math.floor((m.index + lead) / step)]
+      row.income += m.income
+      row.expense += m.expense
+      row.investment += m.investment
+      row.net += m.net
+      row.discounted += m.discounted
+    }
+    let cum = 0
+    let cumD = 0
+    for (const row of periods) {
+      cum += row.net
+      cumD += row.discounted
+      row.income = round2(row.income)
+      row.expense = round2(row.expense)
+      row.investment = round2(row.investment)
+      row.net = round2(row.net)
+      row.discounted = round2(row.discounted)
+      row.cumulative = round2(cum)
+      row.cumulativeDiscounted = round2(cumD)
+    }
+  }
+
+  const totalIncome = monthly.reduce((s, p) => s + p.income, 0)
+  const totalExpense = monthly.reduce((s, p) => s + p.expense, 0)
+  const totalInvestment = monthly.reduce((s, p) => s + p.investment, 0)
   const profit = totalIncome - totalExpense
   const netResult = profit - totalInvestment
 
-  const flows = periods.map((p) => p.net)
-  const npvValue = npv(periodRate, flows)
+  const npvValue = monthly.reduce((s, p) => s + p.discounted, 0)
   // Without investments IRR is meaningless (thousands of percent), so it isn't shown
-  const irrPeriod = totalInvestment > 0 ? irr(flows) : null
+  const irrMonth = totalInvestment > 0 ? irr(monthly.map((p) => p.net)) : null
 
   // PI = PV(operating flows) / PV(investments)
-  const pvOperating = periods.reduce((s, p) => s + (p.income - p.expense) * p.discountFactor, 0)
-  const pvInvest = periods.reduce((s, p) => s + p.investment * p.discountFactor, 0)
+  const pvOperating = monthly.reduce((s, p) => s + (p.income - p.expense) * p.discountFactor, 0)
+  const pvInvest = monthly.reduce((s, p) => s + p.investment * p.discountFactor, 0)
 
-  const dppPeriods = discountedPayback(periods.map((p) => p.discounted))
+  const dppMonths = discountedPayback(monthly.map((p) => p.discounted))
 
   return {
     totalIncome: round2(totalIncome),
@@ -301,12 +386,14 @@ export function analyze(
     salesMargin: totalIncome > 0 ? round2((profit / totalIncome) * 100) : null,
     costProfitability: totalExpense > 0 ? round2((profit / totalExpense) * 100) : null,
     npv: round2(npvValue),
-    irr: irrPeriod === null ? null : round2(annualize(irrPeriod, opts.periodicity) * 100),
+    irr: irrMonth === null ? null : round2(annualize(irrMonth, 'MONTH') * 100),
     pi: pvInvest > 0 ? Math.round((pvOperating / pvInvest) * 1000) / 1000 : null,
-    dppPeriods: dppPeriods === null ? null : round2(dppPeriods),
-    dppYears: dppPeriods === null ? null : round2(dppPeriods / PERIODS_PER_YEAR[opts.periodicity]),
+    dppPeriods: dppMonths === null ? null : round2(dppMonths / step),
+    dppYears: dppMonths === null ? null : round2(dppMonths / 12),
     roi: totalInvestment > 0 ? round2((netResult / totalInvestment) * 100) : null,
     periodRate,
     periods,
+    monthly,
+    baseIndex,
   }
 }

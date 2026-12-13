@@ -3,6 +3,7 @@ import type { ProjectReview } from './reviews.ts'
 import { createRequire } from 'node:module'
 import ExcelJS from 'exceljs'
 import type { DictKey } from '../i18n/index.ts'
+import { monthlyRate } from '../lib/finance.ts'
 import type { ProjectAnalytics } from './analytics.ts'
 import { fmt } from './i18n.ts'
 
@@ -51,7 +52,7 @@ function indicatorRows(a: ProjectAnalytics, f: ReturnType<typeof fmt>) {
     [t('ind.salesMargin'), f.pct(s.salesMargin)],
     [t('ind.costMargin'), f.pct(s.costProfitability)],
     [t('ind.npv'), f.money(s.npv, c)],
-    [t('ind.irr'), f.pct(s.irr)],
+    [t('ind.irr'), s.irr === null ? f.pct(null) : `${f.pct(s.irr)} (${t('irr.monthly', { value: f.pct(monthlyRate(s.irr)) })})`],
     [t('ind.pi'), s.pi === null ? '—' : f.num(s.pi, 3)],
     [t('ind.dpp'), s.totalInvestment === 0 ? t('stat.pi.none') : f.years(s.dppYears)],
     [t('ind.roi'), f.pct(s.roi)],

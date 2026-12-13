@@ -6,8 +6,10 @@ import {
   inflationFactor,
   inflationSummary,
   irr,
+  monthlyRate,
   npv,
   periodIndex,
+  periodLabel,
   periodRateFromAnnual,
   realRate,
   type FlowItem,
@@ -89,14 +91,39 @@ describe('analyze', () => {
     expect(res.periods.map((p) => p.net)).toEqual([-1000, 500, 700, 500])
   })
   it('рахує показники ефективності', () => {
-    expect(res.npv).toBeCloseTo(-1000 + 500 / 1.1 + 700 / 1.21 + 500 / 1.331, 1)
-    expect(res.pi).toBeCloseTo((500 / 1.1 + 700 / 1.21 + 500 / 1.331) / 1000, 2)
+    // every flow is discounted by its own month: the February expense one month more than the January income
+    const pvOps = 800 / 1.1 - 300 / Math.pow(1.1, 13 / 12) + 700 / 1.21 + 500 / 1.331
+    expect(res.npv).toBeCloseTo(-1000 + pvOps, 1)
+    expect(res.pi).toBeCloseTo(pvOps / 1000, 2)
     expect(res.roi).toBe(70)
     expect(res.salesMargin).toBe(85)
     expect(res.irr).not.toBeNull()
     expect(res.dppYears).not.toBeNull()
     expect(res.dppYears!).toBeGreaterThan(1)
     expect(res.dppYears!).toBeLessThan(3)
+  })
+})
+
+describe('grouping', () => {
+  it('NPV, IRR, PI і DPP не залежать від того, по місяцях, кварталах чи роках показано таблицю', () => {
+    const items: FlowItem[] = [
+      { date: d('2025-01-05'), type: 'INVESTMENT', amount: 900 },
+      ...Array.from({ length: 24 }, (_, m): FlowItem => ({ date: new Date(Date.UTC(2025, m, 15)), type: 'INCOME', amount: 100 })),
+      ...Array.from({ length: 24 }, (_, m): FlowItem => ({ date: new Date(Date.UTC(2025, m, 20)), type: 'EXPENSE', amount: 40 })),
+    ]
+    const run = (periodicity: 'MONTH' | 'QUARTER' | 'YEAR') =>
+      analyze(items, { start: d('2025-03-01'), periodicity, annualDiscountRate: 15, valuationDate: d('2025-03-01') })
+    const [m, q, y] = [run('MONTH'), run('QUARTER'), run('YEAR')]
+    for (const r of [q, y]) {
+      expect(r.npv).toBe(m.npv)
+      expect(r.irr).toBe(m.irr)
+      expect(r.pi).toBe(m.pi)
+      expect(r.dppYears).toBe(m.dppYears)
+      // the table rows add up to the same discounted total
+      expect(r.periods[r.periods.length - 1].cumulativeDiscounted).toBeCloseTo(m.npv, 1)
+    }
+    expect(q.periods.map((p) => p.label)[0]).toBe('1 квартал 2025')
+    expect(y.periods.map((p) => p.label)).toEqual(['2025', '2026'])
   })
 })
 
@@ -128,5 +155,45 @@ describe('inflation (Fisher)', () => {
     expect(i.realIrr).toBeCloseTo(10, 1)
     // real NPV at the real rate (0 %) equals the nominal NPV
     expect(i.realNetResult).toBeCloseTo(s.npv, 1)
+  })
+})
+
+describe('calendar periods', () => {
+  const start = d('2025-05-15')
+  it('кварталі й роки відповідають календарю, а не даті старту', () => {
+    expect(periodLabel(start, 0, 'QUARTER')).toBe('2 квартал 2025')
+    expect(periodIndex(start, d('2025-06-30'), 'QUARTER')).toBe(0)
+    // July is Q3, not the same "quarter" as May
+    expect(periodIndex(start, d('2025-07-01'), 'QUARTER')).toBe(1)
+    expect(periodLabel(start, 1, 'QUARTER')).toBe('3 квартал 2025')
+    expect(periodIndex(start, d('2025-12-31'), 'YEAR')).toBe(0)
+    expect(periodIndex(start, d('2026-02-01'), 'YEAR')).toBe(1)
+    expect(periodLabel(start, 1, 'YEAR')).toBe('2026')
+  })
+})
+
+describe('valuationDate', () => {
+  const items: FlowItem[] = [
+    { date: d('2025-01-10'), type: 'INVESTMENT', amount: 1000 },
+    { date: d('2025-02-10'), type: 'INCOME', amount: 600 },
+    { date: d('2025-03-10'), type: 'INCOME', amount: 600 },
+  ]
+  const opts = { periodicity: 'MONTH' as const, annualDiscountRate: 12, valuationDate: d('2025-01-01') }
+  it('рання операція не зсуває дисконтування решти', () => {
+    const before = analyze(items, { ...opts, start: d('2025-01-01') })
+    const early: FlowItem = { date: d('2024-11-05'), type: 'EXPENSE', amount: 100 }
+    const after = analyze([early, ...items], { ...opts, start: d('2024-11-01') })
+    expect(after.baseIndex).toBe(2)
+    expect(after.periods[2].discountFactor).toBe(1)
+    // the early expense is compounded forward two months; everything else is valued exactly as before
+    const pr = periodRateFromAnnual(12, 'MONTH')
+    expect(after.npv).toBeCloseTo(before.npv - 100 * Math.pow(1 + pr, 2), 1)
+  })
+})
+
+describe('monthlyRate', () => {
+  it('переводить річну ставку в еквівалентну місячну', () => {
+    expect(monthlyRate(670.39)).toBeCloseTo(18.55, 2)
+    expect(monthlyRate(12)).toBeCloseTo(0.9489, 3)
   })
 })

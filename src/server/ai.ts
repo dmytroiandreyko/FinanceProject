@@ -115,7 +115,13 @@ function runWhatIf(a: ProjectAnalytics, rawArgs: string) {
   const k = { INCOME: 1 + inc / 100, EXPENSE: 1 + exp / 100, INVESTMENT: 1 + inv / 100 }
   const after = analyze(
     a.operations.map((o) => ({ date: new Date(o.date), type: o.type, amount: o.amountBase * k[o.type] })),
-    { start: new Date(a.project.startDate), periodicity: a.project.periodicity, annualDiscountRate: rate, locale: ctx().locale },
+    {
+      start: new Date(a.project.analysisStart ?? a.project.startDate),
+      periodicity: a.project.periodicity,
+      annualDiscountRate: rate,
+      locale: ctx().locale,
+      valuationDate: new Date(a.project.startDate),
+    },
   )
   const pick = (s: typeof after) => ({
     profit: r2(s.profit),
