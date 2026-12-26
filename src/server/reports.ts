@@ -6,6 +6,7 @@ import type { DictKey } from '../i18n/index.ts'
 import { monthlyRate } from '../lib/finance.ts'
 import type { ProjectAnalytics } from './analytics.ts'
 import { fmt } from './i18n.ts'
+import { pdfFonts } from './pdf-fonts.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -21,17 +22,7 @@ let pdfMake: PdfMake | null = null
 function getPdfMake(): PdfMake {
   if (pdfMake) return pdfMake
   const pm = require('pdfmake') as PdfMake
-  // the Roboto font bundled with pdfmake supports Cyrillic
-  const vfs = require('pdfmake/build/vfs_fonts.js') as Record<string, string>
-  const font = (name: string) => Buffer.from(vfs[name], 'base64')
-  pm.setFonts({
-    Roboto: {
-      normal: font('Roboto-Regular.ttf'),
-      bold: font('Roboto-Medium.ttf'),
-      italics: font('Roboto-Italic.ttf'),
-      bolditalics: font('Roboto-MediumItalic.ttf'),
-    },
-  })
+  pm.setFonts(pdfFonts())
   // reports load no external resources: deny network and file system access (SSRF and file-read protection)
   pm.setUrlAccessPolicy(() => false)
   pm.setLocalAccessPolicy(() => false)
@@ -71,7 +62,7 @@ export async function buildPdf(a: ProjectAnalytics, reviews: ProjectReview[] = [
   const def = {
     pageSize: 'A4',
     pageMargins: [40, 50, 40, 50],
-    defaultStyle: { font: 'Roboto', fontSize: 9 },
+    defaultStyle: { font: 'IBMPlexSans', fontSize: 9 },
     info: { title: t('report.title', { name: p.name }) },
     footer: (page: number, count: number) => ({
       text: `Forecasta · ${f.date(new Date())} · ${t('report.page', { page, count })}`,

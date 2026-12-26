@@ -10,7 +10,7 @@
 | Інтерфейс | React 19 (Server + Client Components), Tailwind CSS 4, Recharts |
 | Сервер | Vite 8 + `@vitejs/plugin-rsc` (Server Functions), Zod 4 |
 | Дані | Prisma ORM 7 + PostgreSQL 18 |
-| Звіти | pdfmake (PDF, шрифт Roboto з кирилицею), exceljs (XLSX) |
+| Звіти | pdfmake (PDF, шрифт IBM Plex Sans із кирилицею та знаком ₴), exceljs (XLSX) |
 | Інтеграції | API НБУ, SMTP (nodemailer), Google OAuth (опційно) |
 
 ## Швидкий старт
